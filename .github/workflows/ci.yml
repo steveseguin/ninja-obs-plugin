@@ -146,7 +146,8 @@ jobs:
   # Format check
   format:
     name: Format Check
-    runs-on: ubuntu-latest
+    # Keep the required clang-format-14 package available.
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout

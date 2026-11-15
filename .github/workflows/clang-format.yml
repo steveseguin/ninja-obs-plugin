@@ -9,13 +9,14 @@ on:
 jobs:
   clang-format:
     name: Check Formatting
-    runs-on: ubuntu-latest
+    # Keep the required clang-format-14 package available.
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Install clang-format
-        run: sudo apt-get install -y clang-format-14
+        run: sudo apt-get update && sudo apt-get install -y clang-format-14
 
       - name: Check Formatting
         run: |
