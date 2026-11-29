@@ -34,8 +34,8 @@ jobs:
             obs_version: 32.2.0
             obs_band: '32.2 / 33.0'
             supported_bands: '32.2 33.0'
-            runtime_versions: '32.2.0 33.0.0 33.0.1'
-            gui_version: 33.0.1
+            runtime_versions: '32.2.0 33.0.0 33.0.1 33.0.2 33.0.3'
+            gui_version: 33.0.3
             asset_suffix: '-ubuntu26.04'
     env:
       OBS_VERSION: ${{ matrix.obs_version }}
@@ -296,6 +296,7 @@ jobs:
               /usr/bin/python3 scripts/validate-linux-obs-runtime.py "${plugins[0]}" \
               "$compatibility_dir/plugin/share/obs/obs-plugins/obs-vdoninja" \
               --runtime-version "$version" --expect "$expect" "${initialization_args[@]}"
+            rm -rf "$runtime_dir"
           done
 
       - name: Test installer with a fully installed Ubuntu OBS

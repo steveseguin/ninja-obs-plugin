@@ -1,6 +1,6 @@
 # OBS compatibility and release validation
 
-Updated on 2026-11-01 for OBS [33.0.1](https://github.com/obsproject/obs-studio/releases/tag/33.0.1).
+Updated on 2026-11-29 for OBS [33.0.3](https://github.com/obsproject/obs-studio/releases/tag/33.0.3).
 The earlier runtime results below were collected on 2026-09-05.
 
 ## How upgrades are handled
@@ -42,10 +42,10 @@ Ubuntu 26.04 OBS 33 installation: the real loader rejected its missing
 `libavcodec.so.60` dependency. The separate `-ubuntu26.04` archive uses that
 platform's newer FFmpeg runtime while retaining SDK 32.2.0. Package metadata
 restricts each installer to its supported OBS bands. CI initializes the actual
-plugin on 32.2.0, 33.0.0 and 33.0.1 for Ubuntu 26.04; the original Ubuntu 24.04
+plugin on 32.2.0 and each release from 33.0.0 through 33.0.3 for Ubuntu 26.04. The Ubuntu 24.04
 matrix and its older-version negative controls remain required.
 
-Windows and macOS release jobs use the official 32.2.0, 33.0.0 and 33.0.1 runtime
+Windows and macOS release jobs use the official 32.2.0 and 33.0.0 through 33.0.3 runtime
 downloads to resolve the packaged plugin's dependencies and call the actual OBS
 module loader. Legacy Windows additionally checks 32.0.4 and 32.1.2. These
 loader checks verify both the loaded OBS version and the plugin's embedded SDK;
@@ -53,8 +53,7 @@ they do not replace interactive or live-media platform qualification.
 
 OBS 33 continues loading the legacy native installation locations. OBS 34 is
 outside this release's supported range. See [OBS's migration guidance](https://obsproject.com/kb/legacy-plugin-locations).
-Flatpak users should update to **33.0.1**, whose upstream fixes include Flatpak
-plugin loading. The native archives are not Flatpak extensions; use the separate
+Flathub stable includes the Flatpak plugin-loading fix introduced in **33.0.1**. Install the separate
 `.flatpak` bundle. See [installed Flatpak media results](flatpak-validation.md).
 
 ## OBS 33 installed-package media check

@@ -20,7 +20,7 @@ Platform quick links:
 | Windows | `32.0.x` or `32.1.x` | `obs-vdoninja-windows-x64-obs32.0-32.1-setup.exe` or the matching legacy ZIP |
 | Linux (Ubuntu 24.04) | `32.2.x` | `obs-vdoninja-linux-x86_64.tar.gz` |
 | Linux (Ubuntu 26.04) | `32.2.x` or `33.0.x` | `obs-vdoninja-linux-x86_64-ubuntu26.04.tar.gz` |
-| Linux (Flatpak, x86-64) | Flathub OBS `33.0.1`, SDK `26.08` | `obs-vdoninja-linux-x86_64.flatpak` |
+| Linux (Flatpak, x86-64) | Current Flathub OBS, SDK `26.08` | `obs-vdoninja-linux-x86_64.flatpak` |
 | macOS (Apple silicon) | `32.2.x` or `33.0.x` | `obs-vdoninja-macos-arm64.pkg` or the matching ZIP |
 
 Do not mix the two Windows builds: OBS 32.2 uses FFmpeg 8, while OBS 32.0-32.1 use FFmpeg 7. This release has no prebuilt package for OBS 31.x or older and makes no compatibility promise for future OBS versions beyond 33.0.x.
@@ -121,7 +121,7 @@ Download the Flatpak bundle from the [release assets](https://github.com/stevese
 or build it with `scripts/build-flatpak.sh`.
 
 Keep your Flatpak OBS installation. Use the separate **`obs-vdoninja-linux-x86_64.flatpak`**
-bundle for current Flathub stable OBS on x86-64 Linux (OBS 33.0.1 / Freedesktop 26.08).
+bundle for current Flathub stable OBS on x86-64 Linux (Freedesktop SDK 26.08).
 Close OBS, then run in the folder containing the bundle:
 
 ```bash

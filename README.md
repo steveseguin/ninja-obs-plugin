@@ -44,7 +44,7 @@ Choose the package that matches the installed OBS version:
 | Windows | `32.0.x` or `32.1.x` | The package whose filename contains `obs32.0-32.1` |
 | Linux (Ubuntu 24.04) | `32.2.x` | `obs-vdoninja-linux-x86_64.tar.gz` |
 | Linux (Ubuntu 26.04) | `32.2.x` or `33.0.x` | `obs-vdoninja-linux-x86_64-ubuntu26.04.tar.gz` |
-| Linux (Flatpak, x86-64) | Flathub OBS `33.0.1`, SDK `26.08` | `obs-vdoninja-linux-x86_64.flatpak` |
+| Linux (Flatpak, x86-64) | Current Flathub OBS, SDK `26.08` | `obs-vdoninja-linux-x86_64.flatpak` |
 | macOS (Apple silicon) | `32.2.x` or `33.0.x` | `obs-vdoninja-macos-arm64.pkg` (recommended) or the matching ZIP |
 
 OBS 32.2 changed its bundled FFmpeg runtime, so the Windows binaries for OBS 32.0-32.1 and OBS 32.2 are not interchangeable. This release does not provide prebuilt packages for OBS 31.x or older and does not claim compatibility with future OBS versions beyond 33.0.x.

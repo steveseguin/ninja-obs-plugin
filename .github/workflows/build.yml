@@ -456,7 +456,7 @@ jobs:
         timeout-minutes: 15
         run: |
           # Use official app dependencies, never the SDK/Homebrew libraries.
-          for version in 32.2.0 33.0.0 33.0.1; do
+          for version in 32.2.0 33.0.0 33.0.1 33.0.2 33.0.3; do
             runtime="$RUNNER_TEMP/obs-$version"
             mkdir -p "$runtime/mount" "$runtime/extracted"
             curl --fail --location --retry 3 \
@@ -471,6 +471,7 @@ jobs:
               install/lib/obs-plugins/obs-vdoninja.so install/share/obs/obs-plugins/obs-vdoninja \
               --obs-library "$frameworks/libobs.framework/libobs" \
               --runtime-version "$version" --build-version "${{ env.OBS_VERSION }}"
+            rm -rf "$runtime"
           done
 
       - name: Upload Artifact
@@ -914,7 +915,7 @@ jobs:
         timeout-minutes: 20
         run: |
           $versions = if ("${{ matrix.obs_version }}" -eq "32.2.0") {
-            @("32.2.0", "33.0.0", "33.0.1")
+            @("32.2.0", "33.0.0", "33.0.1", "33.0.2", "33.0.3")
           } else {
             @("32.0.4", "32.1.2")
           }
@@ -929,6 +930,10 @@ jobs:
               --obs-library "$runtime/bin/64bit/obs.dll" `
               --runtime-version $version --build-version "${{ matrix.obs_version }}"
             if ($LASTEXITCODE -ne 0) { throw "OBS $version module compatibility check failed" }
+            if ((Resolve-Path -LiteralPath $runtime).Path -ne (Join-Path $env:RUNNER_TEMP "obs-runtime-$version")) {
+              throw "Unexpected runtime staging path"
+            }
+            Remove-Item -LiteralPath $runtime -Recurse -Force
           }
 
       - name: Upload Artifact

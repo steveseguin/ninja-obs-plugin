@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Select a camera, video source, or scene in **VDO.Ninja Studio → Guest Return → Video source**. The independent feed stays on that picture across program cuts and uses the selected OBS audio track. **OBS Program** remains the default.
+- Extend native package compatibility checks through OBS 33.0.3 on Windows x64, macOS Apple silicon and Ubuntu 26.04. The primary build SDK remains OBS 32.2.0. The legacy Windows package uses OBS 32.0.4.
+
 ### Fixed
 - Apply the TCP send-lock backport to all libdatachannel builds and run poll callbacks outside the poll mutex, preventing queue corruption and lock-order deadlocks during large WebSocket bursts. Require five additional burst checks in every linked release gate.
 - Close only the OBS main window in Windows media validation. Closing every hidden tool window could crash OBS 32.1.2 during preview cleanup, including without the plugin installed.
