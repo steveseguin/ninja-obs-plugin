@@ -13,8 +13,10 @@ async function checkCodecBrowsers(stream, options, directory, sender) {
   for (const name of selectedBrowsers) {
     let browser, context;
     if (name === 'chrome') {
+      const localChrome = process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Google/Chrome/Application/chrome.exe');
+      const executable = process.env.CODEC_CHROME_EXECUTABLE || (localChrome && fs.existsSync(localChrome) && localChrome);
       browser = await chromium.launch({
-        ...(process.env.CODEC_CHROME_EXECUTABLE ? {executablePath: process.env.CODEC_CHROME_EXECUTABLE} : {channel: 'chrome'}),
+        ...(executable ? {executablePath: executable} : {channel: 'chrome'}),
         headless: !options.headed,
         args: ['--autoplay-policy=no-user-gesture-required', '--mute-audio'],
       });
