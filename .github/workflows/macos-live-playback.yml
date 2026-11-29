@@ -1,6 +1,12 @@
 name: macOS live OBS playback
 
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      test_installer_change:
+        description: Test the checkout's postinstall against the released payload before playback
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -36,6 +42,12 @@ jobs:
           ditto obs-volume/OBS.app /Applications/OBS.app
           hdiutil detach "$RUNNER_TEMP/obs-volume"
           sudo installer -pkg obs-vdoninja-macos-arm64.pkg -target /
+      - name: Exercise fresh installation and upgrade with the candidate installer script
+        if: inputs.test_installer_change
+        run: |
+          bundle="/Library/Application Support/obs-studio/plugins/obs-vdoninja.plugin"
+          bash tests/test-macos-user-install.sh scripts/macos-package-postinstall.sh "$bundle"
+          sudo /bin/sh scripts/macos-package-postinstall.sh
       - name: Play the OBS stream in Chrome
         run: |
           command -v ffmpeg >/dev/null || brew install ffmpeg

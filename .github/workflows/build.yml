@@ -452,6 +452,13 @@ jobs:
           cd install
           zip -r ../${{ env.PLUGIN_NAME }}-macos-${{ matrix.arch }}.zip .
 
+      - name: Check user access after fresh installs and upgrades
+        run: |
+          expanded="$RUNNER_TEMP/vdoninja-install-test"
+          pkgutil --expand-full obs-vdoninja-macos-arm64.pkg "$expanded"
+          bash tests/test-macos-user-install.sh "$expanded/Scripts/postinstall" \
+            "$expanded/Payload/Library/Application Support/obs-studio/plugins/obs-vdoninja.plugin"
+
       - name: Check packaged module against official OBS 32.2 and 33 runtimes
         timeout-minutes: 15
         run: |
