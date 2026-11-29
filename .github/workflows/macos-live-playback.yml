@@ -1,0 +1,42 @@
+name: macOS live OBS playback
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  playback:
+    runs-on: macos-26
+    timeout-minutes: 15
+    env:
+      OBS_VERSION: 33.0.3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Install the released plugin and official OBS
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          test "$(uname -m)" = arm64
+          cd "$RUNNER_TEMP"
+          version=$(node -p "require(process.env.GITHUB_WORKSPACE + '/package.json').version")
+          gh release download "v$version" -R "$GITHUB_REPOSITORY" -p obs-vdoninja-macos-arm64.pkg -p checksums.txt
+          awk '$2 == "obs-vdoninja-macos-arm64.pkg"' checksums.txt > package.sha256
+          test -s package.sha256
+          shasum -a 256 -c package.sha256
+          curl --fail --location --retry 3 \
+            "https://github.com/obsproject/obs-studio/releases/download/$OBS_VERSION/OBS-Studio-$OBS_VERSION-macOS-Apple.dmg" -o obs.dmg
+          mkdir obs-volume
+          hdiutil attach obs.dmg -nobrowse -readonly -mountpoint "$RUNNER_TEMP/obs-volume"
+          ditto obs-volume/OBS.app /Applications/OBS.app
+          hdiutil detach "$RUNNER_TEMP/obs-volume"
+          sudo installer -pkg obs-vdoninja-macos-arm64.pkg -target /
+      - name: Play the OBS stream in Chrome
+        run: |
+          command -v ffmpeg >/dev/null || brew install ffmpeg
+          bash scripts/check-macos-live-playback.sh

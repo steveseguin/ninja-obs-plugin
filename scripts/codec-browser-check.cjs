@@ -14,8 +14,9 @@ async function checkCodecBrowsers(stream, options, directory, sender) {
     let browser, context;
     if (name === 'chrome') {
       browser = await chromium.launch({
-      executablePath: process.env.CODEC_CHROME_EXECUTABLE || path.join(process.env.LOCALAPPDATA, 'Google/Chrome/Application/chrome.exe'), headless: true,
-      args: ['--autoplay-policy=no-user-gesture-required', '--mute-audio'],
+        ...(process.env.CODEC_CHROME_EXECUTABLE ? {executablePath: process.env.CODEC_CHROME_EXECUTABLE} : {channel: 'chrome'}),
+        headless: !options.headed,
+        args: ['--autoplay-policy=no-user-gesture-required', '--mute-audio'],
       });
       context = await browser.newContext();
     } else {
@@ -65,6 +66,7 @@ async function checkCodecBrowsers(stream, options, directory, sender) {
       const page = await context.newPage();
       result.errors = []; page.on('pageerror', e => result.errors.push(String(e)));
       await page.goto(`https://vdo.ninja/?view=${stream}&password=false&autostart&cleanoutput`, {waitUntil: 'domcontentloaded'});
+      if (options.headed) await page.bringToFront();
       result.capabilities = await page.evaluate(() => RTCRtpReceiver.getCapabilities('video'));
       const mime = 'video/' + (options.codec === 'HEVC' ? 'h265' : options.codec.toLowerCase());
       const compatible = result.capabilities.codecs.some(c => c.mimeType.toLowerCase() === mime &&
@@ -89,7 +91,9 @@ async function checkCodecBrowsers(stream, options, directory, sender) {
             const ctx = c.getContext('2d', {willReadFrequently: true}); ctx.drawImage(v, 0, 0, 640, 360);
             pixels = Array.from({length: 8}, (_, i) => [...ctx.getImageData(i*80+40, 50, 1, 1).data].slice(0,3));
           }
-          return {time: Date.now(), peers, pixels};
+          const quality = v?.getVideoPlaybackQuality();
+          return {time: Date.now(), peers, pixels, visibility: document.visibilityState,
+            playback: quality && {total: quality.totalVideoFrames, dropped: quality.droppedVideoFrames}};
         });
       }
       const findVideo = s => s.peers.flatMap(p => p.reports).find(r => r.type === 'inbound-rtp' && r.kind === 'video' && r.framesDecoded > 10);
@@ -112,9 +116,10 @@ async function checkCodecBrowsers(stream, options, directory, sender) {
         }
         await wait(2000); const before = await snapshot();
         const obsBefore = {stats: await sender.request('GetStats'), output: await sender.request('GetStreamStatus')};
-        await wait(10000); const after = await snapshot();
+        await wait(options.sampleMs || 10000); const after = await snapshot();
         const obsAfter = {stats: await sender.request('GetStats'), output: await sender.request('GetStreamStatus')};
         const a = findVideo(before), b = findVideo(after); assert(a && b);
+        assert.equal(a.id, b.id, 'Receiver changed during the measurement');
         const seconds = (b.timestamp-a.timestamp)/1000;
         const all = after.peers.flatMap(p => p.reports);
         const codec = all.find(r => r.id === b.codecId);
@@ -124,7 +129,21 @@ async function checkCodecBrowsers(stream, options, directory, sender) {
           nack: (b.nackCount||0)-(a.nackCount||0), pli: (b.pliCount||0)-(a.pliCount||0),
           lost: (b.packetsLost||0)-(a.packetsLost||0), freezes: (b.freezeCount||0)-(a.freezeCount||0),
           decodeMsPerFrame: (b.totalDecodeTime-a.totalDecodeTime)*1000/(b.framesDecoded-a.framesDecoded)};
+        metrics.width = b.frameWidth;
+        metrics.height = b.frameHeight;
+        metrics.received = b.framesReceived-a.framesReceived;
+        metrics.decoded = b.framesDecoded-a.framesDecoded;
+        metrics.renderMissed = obsAfter.stats.renderSkippedFrames-obsBefore.stats.renderSkippedFrames;
+        metrics.outputSkipped = obsAfter.stats.outputSkippedFrames-obsBefore.stats.outputSkippedFrames;
+        if (before.playback && after.playback && after.playback.total > before.playback.total) {
+          metrics.playbackTotal = after.playback.total-before.playback.total;
+          metrics.playbackDropped = after.playback.dropped-before.playback.dropped;
+        }
         result.phases.push({phase, metrics, before, after, obsBefore, obsAfter});
+        if (name === 'chrome' && options.headed) {
+          assert(before.visibility === 'visible' && after.visibility === 'visible', 'Chrome was backgrounded');
+          assert(metrics.playbackTotal > 0, 'Chrome playback counters did not advance');
+        }
         assert.equal(codec?.mimeType.toLowerCase(), mime);
         if (options.ice) {
           const selected = all.find(r => r.type === 'candidate-pair' && r.nominated && r.state === 'succeeded');
