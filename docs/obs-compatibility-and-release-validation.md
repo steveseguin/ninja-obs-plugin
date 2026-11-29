@@ -22,7 +22,7 @@ symbols, CPU architecture, and platform runtime requirements must also match.
 | Linux native Ubuntu 26.04 x86-64 | 32.2.x / 33.0.x | 32.2.0 |
 | macOS Apple silicon, primary Windows x64 | 32.2.x / 33.0.x | 32.2.0 |
 | Windows x64 legacy (`obs32.0-32.1` filenames) | 32.0.x–32.1.x | 32.0.4 |
-| OBS Flatpak x86-64 | Current Flathub stable, tested 33.0.1 | Current Flathub OBS / SDK 26.08 |
+| OBS Flatpak x86-64 | Current Flathub stable, tested 33.0.3 | Current Flathub OBS / SDK 26.08 |
 
 The Windows split is necessary because OBS 32.2 moved from FFmpeg 7 to FFmpeg 8,
 changing the DLLs imported by the plugin. Linux and macOS do not currently have

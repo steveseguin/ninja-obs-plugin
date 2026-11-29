@@ -23,6 +23,12 @@ Portable OBS 32.2.2 loaded the locally built plugin. A Chrome VDO.Ninja viewer d
 - Restarting OBS restored the selected scene. Starting the return sent that scene while program was showing a different one.
 - A looping Media Source configured to close when inactive alternated between red and white at the viewer while off program. Its 700 Hz tone was absent from the program recording during this interval and measured −16 dBFS after cutting the clip onto program.
 
+## Two rooms on OBS 33.0.3, 2026-11-29
+
+One verified portable Windows OBS instance sent program to room A and an off-program, looping Media Source to room B. Two simultaneous Chrome viewers decoded 1280×720 video. A cut changed room A from green to blue while room B continued showing the clip. Renaming the clip and creating a different source under its original name preserved the selection. Removing the selected clip stopped only room B. Changing scene collections stopped the return and switching back restored the saved scene selection.
+
+The program viewer received the 440 Hz tone on track 1, and the return viewer received the 1200 Hz tone on track 6. Each viewer's unwanted program, return, or clip tones were at least 80 dB below the intended tone. A separate run sent program to a local RTMP receiver while Guest Return used WebRTC. The RTMP recording contained the blue-to-green cut and track 1 audio. Either output could stop while the other continued.
+
 ## Windows runtime check, 2026-10-18
 
 Used an isolated portable OBS 32.2.2 instance and verified that its loaded module path pointed to the locally built DLL. Tested x264 and NVIDIA NVENC H.264, then repeated the NVENC run using a clean checkout of the committed guest-return change. The normal stream used H.264/AAC on track 1 and sent to a local RTMP receiver; no public streaming account was used. A real Chromium VDO.Ninja guest published synthetic camera/microphone media and received the return in the same page.
