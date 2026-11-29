@@ -6,7 +6,7 @@ The return stops before profile or scene-collection changes and during dock shut
 
 ## Automated checks
 
-The normal tests-only build includes `vdoninja-guest-return-tests`. Its OBS stubs exercise mixer tracks 1–6, encoder ownership, cancellation before capture, repeated stop, active-session identity, synchronous resource failures, asynchronous errors and restart, invalid configuration, and clearing errors for a new profile. The stub API deliberately provides no frontend streaming controls. All 759 tests passed; changed C++ files passed clang-format 14 checks.
+The normal tests-only build includes `vdoninja-guest-return-tests`. Its OBS stubs exercise mixer tracks 1–6, encoder ownership, cancellation before capture, repeated stop, active-session identity, synchronous resource failures, asynchronous errors and restart, invalid configuration, and clearing errors for a new profile. Source-selection tests also check view ownership, cleanup on partial startup, UUID lookup, and returning to program. The full suite passed 807 tests on November 29, 2026.
 
 ```sh
 cmake --build build-installer-release-tests --config Release --target vdoninja-tests
@@ -28,6 +28,14 @@ Portable OBS 32.2.2 loaded the locally built plugin. A Chrome VDO.Ninja viewer d
 One verified portable Windows OBS instance sent program to room A and an off-program, looping Media Source to room B. Two simultaneous Chrome viewers decoded 1280×720 video. A cut changed room A from green to blue while room B continued showing the clip. Renaming the clip and creating a different source under its original name preserved the selection. Removing the selected clip stopped only room B. Changing scene collections stopped the return and switching back restored the saved scene selection.
 
 The program viewer received the 440 Hz tone on track 1, and the return viewer received the 1200 Hz tone on track 6. Each viewer's unwanted program, return, or clip tones were at least 80 dB below the intended tone. A separate run sent program to a local RTMP receiver while Guest Return used WebRTC. The RTMP recording contained the blue-to-green cut and track 1 audio. Either output could stop while the other continued.
+
+Repeating the test on Windows OBS 32.0.4 with the packaged legacy DLL also passed, including both rooms, independent audio, source removal, scene-collection changes, and clean shutdown.
+
+## Camera and Flatpak source checks, 2026-11-29
+
+On Windows OBS 33.0.2, an off-program Video Capture Device used OBS Virtual Camera as its DirectShow input. The device was set to deactivate when hidden. The remote viewer decoded a red square at 640×360 and 14.97 fps, then saw it change to yellow during a Studio Mode cut. Four rapid return starts and stops released the capture device while Virtual Camera kept running.
+
+On the OBS 33.0.3 Flatpak, the packaged extension loaded from the app's plugin mount. Selecting an off-program 256×256 color source in the dock produced a centered red square and black sides at a Linux Chromium viewer. The square changed to yellow after a program cut and the 1280×720 video continued advancing. Deleting the source disabled the return controls, and OBS exited cleanly.
 
 ## Windows runtime check, 2026-10-18
 
