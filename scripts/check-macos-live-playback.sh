@@ -56,17 +56,15 @@ printf '{"server_enabled":true,"server_port":4455,"auth_required":true,"server_p
 IFS=. read -r major minor patch <<< "${OBS_VERSION:?Specify the OBS runtime under test}"
 printf '[General]\nMacOSPermissionsDialogLastShown=100\nLastVersion=%d\n' \
   "$((major << 24 | minor << 16 | patch))" > "$config/global.ini"
-printf '[General]\nFirstRun=true\n[Basic]\nProfile=Playback\nProfileDir=Playback\nSceneCollection=Playback\nSceneCollectionFile=Playback\n' > "$config/user.ini"
-printf '{"name":"Playback","current_scene":"Test","current_program_scene":"Test","sources":[{"name":"Test","id":"scene","settings":{"items":[]}}]}' > "$config/basic/scenes/Playback.json"
+printf '[General]\nFirstRun=true\n[Basic]\nProfile=Playback\nProfileDir=Playback\n' > "$config/user.ini"
 cat > "$profile/basic.ini" <<'INI'
 [General]
 Name=Playback
 [Output]
-Mode=Advanced
-[AdvOut]
-Encoder=obs_x264
-AudioEncoder=ffmpeg_opus
-TrackIndex=1
+Mode=Simple
+[SimpleOutput]
+StreamEncoder=x264
+StreamAudioEncoder=aac
 [Video]
 BaseCX=640
 BaseCY=360
@@ -87,7 +85,7 @@ ffmpeg -v error -f lavfi -i "$pattern" -f lavfi -i sine=frequency=440:sample_rat
 
 start_obs() {
   /Applications/OBS.app/Contents/MacOS/OBS --disable-updater --disable-shutdown-check \
-    --profile Playback --collection Playback "$@" > "$work/obs.log" 2>&1 &
+    --profile Playback "$@" > "$work/obs.log" 2>&1 &
   obs_pid=$!
   for ((i=0; i<90; i++)); do
     if nc -z 127.0.0.1 4455 2>/dev/null; then return; fi

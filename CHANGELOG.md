@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - The macOS installer creates the user's OBS folders with the correct ownership on a fresh installation. Reinstalling also repairs folders made read-only to the user by earlier packages, so OBS can create and save profiles.
+- Save the Opus codec name expected by OBS Simple Output when activating VDO.Ninja. Advanced Output continues to use the selected Opus encoder ID.
 
 ## [1.1.87] - 2026-11-29
 

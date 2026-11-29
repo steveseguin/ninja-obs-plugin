@@ -787,11 +787,11 @@ void configureProfileForVdoNinjaStreaming(void)
 		}
 	};
 
-	// OBS simple mode uses StreamAudioEncoder; advanced mode uses AdvOut AudioEncoder.
+	// Simple mode stores a codec name. Advanced mode stores an OBS encoder ID.
 	if (outputMode == "Advanced") {
 		setStringIfDifferent("AdvOut", "AudioEncoder", opusEncoderId);
 	} else {
-		setStringIfDifferent("SimpleOutput", "StreamAudioEncoder", opusEncoderId);
+		setStringIfDifferent("SimpleOutput", "StreamAudioEncoder", "opus");
 	}
 
 	if (changed) {

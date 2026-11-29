@@ -27,11 +27,13 @@ async function main() {
     const stock = process.argv.includes('--stock');
     const { inputKinds } = await obs.request('GetInputKindList');
     assert.equal(inputKinds.some(kind => kind.startsWith('vdoninja_')), !stock);
+    assert.equal((await obs.request('GetProfileList')).currentProfileName, 'Playback');
     const { currentProgramSceneName } = await obs.request('GetCurrentProgramScene');
-    assert.equal(currentProgramSceneName, 'Test');
+    // OBS creates its own first-run collection. Remove any default capture
+    // devices in this disposable profile before connecting a viewer.
     const { inputs } = await obs.request('GetInputList');
-    assert.deepEqual(inputs, [], 'Expected the isolated fixture with no capture devices');
-    await obs.request('CreateInput', {sceneName: 'Test', inputName: 'Color patches and tone', inputKind: 'ffmpeg_source',
+    for (const {inputName} of inputs) await obs.request('RemoveInput', {inputName});
+    await obs.request('CreateInput', {sceneName: currentProgramSceneName, inputName: 'Color patches and tone', inputKind: 'ffmpeg_source',
       inputSettings: {is_local_file: true, looping: true, local_file: path.join(work, 'fixture.mkv')}, sceneItemEnabled: true});
     if (stock) {
       console.log('Stock OBS rendering fixture with only bundled plugins', await sampleRenderer(obs));
@@ -54,6 +56,8 @@ async function main() {
       assert.equal(metrics.height, 360);
       assert.equal(metrics.audioCodec.toLowerCase(), 'audio/opus');
     }
+    const audio = await obs.request('GetProfileParameter', {parameterCategory: 'SimpleOutput', parameterName: 'StreamAudioEncoder'});
+    assert.equal(audio.parameterValue, 'opus', 'OBS Simple Output must persist the codec name');
   } finally {
     try {
       if (started) await obs.request('StopStream');
