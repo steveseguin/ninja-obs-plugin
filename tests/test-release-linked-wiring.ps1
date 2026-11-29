@@ -788,11 +788,11 @@ $expectedTimeouts = [ordered]@{
     "vdoninja-native-media-linked-owner-hook-track-kinds" = 60
     "vdoninja-native-media-linked-owner-hook-feedback" = 60
     "vdoninja-native-media-linked-full" = 600
-    "vdoninja-native-media-linked-whep-burst-1" = 45
-    "vdoninja-native-media-linked-whep-burst-2" = 45
-    "vdoninja-native-media-linked-whep-burst-3" = 45
-    "vdoninja-native-media-linked-whep-burst-4" = 45
-    "vdoninja-native-media-linked-whep-burst-5" = 45
+    "vdoninja-native-media-linked-whep-burst-1" = 100
+    "vdoninja-native-media-linked-whep-burst-2" = 100
+    "vdoninja-native-media-linked-whep-burst-3" = 100
+    "vdoninja-native-media-linked-whep-burst-4" = 100
+    "vdoninja-native-media-linked-whep-burst-5" = 100
     "vdoninja-module-lifecycle-linked" = 60
 }
 foreach ($entry in $expectedTimeouts.GetEnumerator()) {

@@ -55,7 +55,7 @@ function New-GreenCMakeFixture {
         $lines.Add("${command})") | Out-Null
     }
     foreach ($entry in $filters.GetEnumerator()) {
-        $timeout = if ($entry.Key -like '*owner-lifetime-*') { 30 } elseif ($entry.Key -like '*-full') { 600 } elseif ($entry.Key -like '*-whep-burst-*') { 45 } else { 60 }
+        $timeout = if ($entry.Key -like '*owner-lifetime-*') { 30 } elseif ($entry.Key -like '*-full') { 600 } elseif ($entry.Key -like '*-whep-burst-*') { 100 } else { 60 }
         $labels = if ($entry.Key -like '*-full') {
             'native-media-linked;release-linked'
         } elseif ($entry.Key -like '*-whep-burst-*') {

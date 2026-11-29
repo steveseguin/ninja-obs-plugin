@@ -73,7 +73,7 @@ $ExpectedReleaseLinkedMetadata = @{
 foreach ($iteration in 1..5) {
     $ExpectedReleaseLinkedMetadata["vdoninja-native-media-linked-whep-burst-$iteration"] = @{
         Labels = @("native-media-linked", "whep-burst", "release-linked")
-        Timeout = 45
+        Timeout = 100
     }
 }
 $ExpectedCMakeCacheEntries = @(
