@@ -158,6 +158,7 @@ bool GuestReturnOutput::start(const GuestReturnSettings &settings)
 	obs_data_set_bool(data, "force_turn", settings.forceTurn);
 	obs_data_set_bool(data, "auto_inbound_enabled", false);
 	obs_data_set_bool(data, "enable_remote", false);
+	obs_data_set_bool(data, "guest_return", true);
 	obs_data_set_int(data, "audio_encoder_index", 0);
 	service_ = obs_service_create("vdoninja_service", "VDO.Ninja Guest Return", data, nullptr);
 	output_ = obs_output_create("vdoninja_output", "VDO.Ninja Guest Return", data, nullptr);
@@ -252,7 +253,10 @@ void GuestReturnOutput::stop()
 void GuestReturnOutput::onStopped(void *data, calldata_t *params)
 {
 	auto *self = static_cast<GuestReturnOutput *>(data);
-	self->stopCode_ = static_cast<int>(calldata_int(params, "code"));
+	const int code = static_cast<int>(calldata_int(params, "code"));
+	if (code != OBS_OUTPUT_SUCCESS)
+		logWarning("Guest Return stopped with OBS output code %d", code);
+	self->stopCode_ = code;
 	self->stopped_ = true;
 }
 
@@ -266,7 +270,10 @@ std::string GuestReturnOutput::error() const
 {
 	if (!error_.empty())
 		return error_;
-	return stopCode_.load() != OBS_OUTPUT_SUCCESS ? "GuestReturn.ConnectionFailed" : "";
+	const int code = stopCode_.load();
+	if (code == OBS_OUTPUT_ENCODE_ERROR)
+		return "GuestReturn.EncodingStopped";
+	return code != OBS_OUTPUT_SUCCESS ? "GuestReturn.ConnectionFailed" : "";
 }
 
 } // namespace vdoninja

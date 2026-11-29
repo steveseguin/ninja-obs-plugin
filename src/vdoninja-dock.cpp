@@ -295,7 +295,8 @@ void VDONinjaDock::setupUi()
 	returnLayout->addWidget(guestReturn_);
 	returnLayout->addStretch();
 	returnScroll->setWidget(returnPage);
-	tabs->addTab(returnScroll, obs_module_text_vdo("GuestReturn.Title"));
+	const int returnTab = tabs->addTab(returnScroll, obs_module_text_vdo("GuestReturn.Title"));
+	tabs->setTabToolTip(returnTab, obs_module_text_vdo("GuestReturn.Intro"));
 
 	// Keep the version visible even when the session settings need scrolling.
 	QWidget *body = new QWidget(this);

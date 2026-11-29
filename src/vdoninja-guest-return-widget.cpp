@@ -21,6 +21,7 @@
 #include <util/config-file.h>
 
 #include "vdoninja-output.h"
+#include "vdoninja-utils.h"
 
 namespace vdoninja
 {
@@ -42,10 +43,13 @@ public:
 		    },
 		    &choices);
 		const QSignalBlocker block(this);
-		clear();
-		addItem(obs_module_text("GuestReturn.Program"), QString());
-		for (auto it = choices.cbegin(); it != choices.cend(); ++it)
-			addItem(it.key(), it.value());
+		// Rebuilding hundreds of unchanged rows also emits a model notification for each item.
+		if (!matches(choices)) {
+			clear();
+			addItem(obs_module_text("GuestReturn.Program"), QString());
+			for (auto it = choices.cbegin(); it != choices.cend(); ++it)
+				addItem(it.key(), it.value());
+		}
 		int index = findData(selectedUuid);
 		if (index < 0) {
 			addItem(obs_module_text("GuestReturn.MissingSource"), selectedUuid);
@@ -59,6 +63,19 @@ public:
 		reload(currentData().toString());
 		QComboBox::showPopup();
 	}
+
+private:
+	bool matches(const QMultiMap<QString, QString> &choices) const
+	{
+		if (count() != choices.size() + 1)
+			return false;
+		int row = 1; // Row zero is OBS Program.
+		for (auto it = choices.cbegin(); it != choices.cend(); ++it, ++row) {
+			if (itemText(row) != it.key() || itemData(row).toString() != it.value())
+				return false;
+		}
+		return true;
+	}
 };
 
 GuestReturnWidget::GuestReturnWidget(QWidget *parent) : QGroupBox(obs_module_text("GuestReturn.Title"), parent)
@@ -68,33 +85,51 @@ GuestReturnWidget::GuestReturnWidget(QWidget *parent) : QGroupBox(obs_module_tex
 	auto *help = new QLabel(obs_module_text("GuestReturn.Intro"), this);
 	help->setWordWrap(true);
 	layout->addWidget(help);
-	settingsPanel_ = new QWidget(this);
-	auto *form = new QFormLayout(settingsPanel_);
+	auto *settingsPanel = new QWidget(this);
+	auto *form = new QFormLayout(settingsPanel);
 	form->setContentsMargins(0, 0, 0, 0);
 	form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
 	form->setRowWrapPolicy(QFormLayout::WrapLongRows);
-	streamId_ = new QLineEdit(settingsPanel_);
+	streamId_ = new QLineEdit(settingsPanel);
 	streamId_->setObjectName("GuestReturnStreamID");
-	password_ = new QLineEdit(settingsPanel_);
+	password_ = new QLineEdit(settingsPanel);
 	password_->setObjectName("GuestReturnPassword");
 	password_->setEchoMode(QLineEdit::PasswordEchoOnEdit);
-	room_ = new QLineEdit(settingsPanel_);
+	room_ = new QLineEdit(settingsPanel);
 	room_->setObjectName("GuestReturnRoomID");
-	videoSource_ = new ReturnVideoSourcePicker(settingsPanel_);
+	videoSource_ = new ReturnVideoSourcePicker(settingsPanel);
 	videoSource_->setObjectName("GuestReturnVideoSource");
 	videoSource_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
 	videoSource_->setMinimumContentsLength(12);
-	track_ = new QSpinBox(settingsPanel_);
+	track_ = new QSpinBox(settingsPanel);
 	track_->setObjectName("GuestReturnAudioTrack");
 	track_->setRange(1, 6);
 	track_->setValue(2);
 	track_->setToolTip(obs_module_text("GuestReturn.Help"));
 	track_->setAccessibleDescription(obs_module_text("GuestReturn.Help"));
-	encoder_ = new QComboBox(settingsPanel_);
+	form->addRow(obs_module_text("StreamID"), streamId_);
+	form->addRow(obs_module_text("Password"), password_);
+	form->addRow(obs_module_text("RoomID"), room_);
+	form->addRow(obs_module_text("GuestReturn.VideoSource"), videoSource_);
+	form->addRow(obs_module_text("GuestReturn.AudioTrack"), track_);
+	auto *buttons = new QHBoxLayout;
+	start_ = new QPushButton(obs_module_text("GuestReturn.Start"), settingsPanel);
+	start_->setObjectName("GuestReturnStart");
+	stop_ = new QPushButton(obs_module_text("GuestReturn.Stop"), settingsPanel);
+	stop_->setObjectName("GuestReturnStop");
+	buttons->addWidget(start_);
+	buttons->addWidget(stop_);
+	form->addRow(buttons);
+	status_ = new QLabel(settingsPanel);
+	status_->setObjectName("GuestReturnStatus");
+	status_->setWordWrap(true);
+	status_->setTextFormat(Qt::PlainText);
+	form->addRow(status_);
+	encoder_ = new QComboBox(settingsPanel);
 	encoder_->setObjectName("GuestReturnEncoder");
 	encoder_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
 	encoder_->setMinimumContentsLength(12);
-	bitrate_ = new QSpinBox(settingsPanel_);
+	bitrate_ = new QSpinBox(settingsPanel);
 	bitrate_->setObjectName("GuestReturnBitrate");
 	bitrate_->setRange(100, 50000);
 	bitrate_->setSingleStep(100);
@@ -102,33 +137,28 @@ GuestReturnWidget::GuestReturnWidget(QWidget *parent) : QGroupBox(obs_module_tex
 	// OBS themes set a spin-box minimum in QSS, overriding setMinimumWidth().
 	// Reserve room for the suffix and arrows so narrow translated forms wrap.
 	bitrate_->setStyleSheet("min-width: 140px;");
-	maxViewers_ = new QSpinBox(settingsPanel_);
+	maxViewers_ = new QSpinBox(settingsPanel);
 	maxViewers_->setObjectName("GuestReturnMaxViewers");
 	maxViewers_->setRange(1, 50);
 	maxViewers_->setToolTip(obs_module_text("GuestReturn.CapacityHelp"));
-	size_ = new QComboBox(settingsPanel_);
+	size_ = new QComboBox(settingsPanel);
 	size_->setObjectName("GuestReturnSize");
 	size_->addItem(obs_module_text("GuestReturn.MatchOBS"), 0);
 	for (int height : {1080, 720, 540, 360})
 		size_->addItem(QString::fromUtf8(obs_module_text("GuestReturn.MaxHeight")).arg(height), height);
 	size_->setToolTip(obs_module_text("GuestReturn.SizeHelp"));
-	frameRate_ = new QComboBox(settingsPanel_);
+	frameRate_ = new QComboBox(settingsPanel);
 	frameRate_->setObjectName("GuestReturnFrameRate");
 	frameRate_->addItem(obs_module_text("GuestReturn.MatchOBS"), 1);
 	for (int divisor : {2, 3, 4})
 		frameRate_->addItem(QString::fromUtf8(obs_module_text("GuestReturn.DivideFPS")).arg(divisor), divisor);
 	frameRate_->setToolTip(obs_module_text("GuestReturn.FPSHelp"));
-	form->addRow(obs_module_text("StreamID"), streamId_);
-	form->addRow(obs_module_text("Password"), password_);
-	form->addRow(obs_module_text("RoomID"), room_);
-	form->addRow(obs_module_text("GuestReturn.VideoSource"), videoSource_);
-	form->addRow(obs_module_text("GuestReturn.AudioTrack"), track_);
 	form->addRow(obs_module_text("GuestReturn.Encoder"), encoder_);
 	form->addRow(obs_module_text("GuestReturn.Bitrate"), bitrate_);
 	form->addRow(obs_module_text("GuestReturn.Size"), size_);
 	form->addRow(obs_module_text("GuestReturn.FrameRate"), frameRate_);
 	form->addRow(obs_module_text("MaxViewers"), maxViewers_);
-	layout->addWidget(settingsPanel_);
+	layout->addWidget(settingsPanel);
 	auto *advancedToggle = new QPushButton(obs_module_text("GuestReturn.Advanced"), this);
 	advancedToggle->setObjectName("GuestReturnAdvanced");
 	advancedToggle->setCheckable(true);
@@ -172,14 +202,6 @@ GuestReturnWidget::GuestReturnWidget(QWidget *parent) : QGroupBox(obs_module_tex
 	advancedPanel_->setVisible(false);
 	connect(advancedToggle, &QPushButton::toggled, advancedPanel_, &QWidget::setVisible);
 	layout->addWidget(advancedPanel_);
-	auto *buttons = new QHBoxLayout;
-	start_ = new QPushButton(obs_module_text("GuestReturn.Start"), this);
-	start_->setObjectName("GuestReturnStart");
-	stop_ = new QPushButton(obs_module_text("GuestReturn.Stop"), this);
-	stop_->setObjectName("GuestReturnStop");
-	buttons->addWidget(start_);
-	buttons->addWidget(stop_);
-	layout->addLayout(buttons);
 	copy_ = new QPushButton(obs_module_text("GuestReturn.Copy"), this);
 	copy_->setObjectName("GuestReturnCopyLink");
 	layout->addWidget(copy_);
@@ -187,13 +209,18 @@ GuestReturnWidget::GuestReturnWidget(QWidget *parent) : QGroupBox(obs_module_tex
 	copyInvite_->setObjectName("GuestReturnCopyInvite");
 	copyInvite_->setToolTip(obs_module_text("GuestReturn.InviteHelp"));
 	layout->addWidget(copyInvite_);
-	status_ = new QLabel(this);
-	status_->setObjectName("GuestReturnStatus");
-	status_->setWordWrap(true);
-	layout->addWidget(status_);
 	connect(start_, &QPushButton::clicked, this, [this] {
 		saveSettings();
-		publisher_.start(readSettings());
+		const auto settings = readSettings();
+		if (!publisher_.start(settings)) {
+			logWarning("Guest Return could not start: %s", obs_module_text(publisher_.error().c_str()));
+		} else {
+			const auto source = videoSource_->currentText().simplified().left(120).toUtf8();
+			const auto size = settings.maxHeight ? std::to_string(settings.maxHeight) + "p limit" : "match OBS";
+			logInfo("Guest Return starting: video '%s', audio track %d, %s at %d kbps, size %s, frame rate divisor %d",
+			        source.constData(), settings.audioTrack, settings.videoEncoder.c_str(), settings.videoBitrate,
+			        size.c_str(), settings.frameRateDivisor);
+		}
 		refresh();
 	});
 	connect(stop_, &QPushButton::clicked, this, [this] { stop(); });
@@ -336,29 +363,38 @@ void GuestReturnWidget::refresh()
 		obs_source_release(source);
 		if (videoSource_->currentText() != label)
 			videoSource_->setItemText(videoSource_->currentIndex(), label);
-		if (!sourceAvailable && publisher_.busy())
+		if (!sourceAvailable && publisher_.busy()) {
+			logWarning("Guest Return stopped: selected video source is no longer available");
 			publisher_.stop();
+		}
 	}
 	const bool busy = publisher_.busy();
-	settingsPanel_->setEnabled(!busy);
+	for (QWidget *field : std::initializer_list<QWidget *>{streamId_, password_, room_, videoSource_, track_, encoder_,
+	                                                       bitrate_, size_, frameRate_, maxViewers_})
+		field->setEnabled(!busy);
 	advancedPanel_->setEnabled(!busy);
-	start_->setEnabled(!busy && sourceAvailable);
+	const bool hasStream = !streamId_->text().trimmed().isEmpty();
+	start_->setEnabled(!busy && sourceAvailable && hasStream);
 	stop_->setEnabled(busy);
-	copy_->setEnabled(busy || !streamId_->text().trimmed().isEmpty());
-	const auto settings = busy ? publisher_.settings() : readSettings();
-	copyInvite_->setEnabled(!buildRoomGuestInviteUrl(settings.identity).empty());
+	copy_->setEnabled(hasStream);
+	copyInvite_->setEnabled(hasStream && !room_->text().trimmed().isEmpty());
 	const auto error = publisher_.error();
 	if (!sourceAvailable) {
 		status_->setText(obs_module_text("GuestReturn.SourceUnavailable"));
+	} else if (!hasStream) {
+		status_->setText(obs_module_text("GuestReturn.StreamRequired"));
 	} else if (!error.empty()) {
 		status_->setText(obs_module_text(error.c_str()));
 	} else if (busy) {
 		auto *vdo = static_cast<VDONinjaOutput *>(obs_obj_get_data(publisher_.output()));
-		status_->setText(vdo && vdo->isConnected() ? QString::fromUtf8(obs_module_text("GuestReturn.Live"))
-		                                                 .arg(publisher_.settings().audioTrack)
-		                                                 .arg(vdo->getViewerCount())
-		                                                 .arg(publisher_.settings().maxViewers)
-		                                           : QString::fromUtf8(obs_module_text("GuestReturn.Connecting")));
+		const QString state = vdo && vdo->isConnected() ? QString::fromUtf8(obs_module_text("GuestReturn.Live"))
+		                                                      .arg(publisher_.settings().audioTrack)
+		                                                      .arg(vdo->getViewerCount())
+		                                                      .arg(publisher_.settings().maxViewers)
+		                                                : QString::fromUtf8(obs_module_text("GuestReturn.Connecting"));
+		const auto source = videoSource_->currentText().simplified();
+		status_->setText(state + "\n" +
+		                 status_->fontMetrics().elidedText(source, Qt::ElideMiddle, status_->contentsRect().width()));
 	} else {
 		status_->setText(obs_module_text("GuestReturn.Idle"));
 	}

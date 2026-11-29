@@ -249,6 +249,16 @@ def main():
         assert find("GuestReturnAudioTrack").is_visible()
         assert find("GuestReturnBitrate").rectangle().width() >= 140
         capture("06-guest-return")
+        helper_run("resize", "380", "640", "VDONinjaStudioDock")
+        track = find("GuestReturnAudioTrack").rectangle()
+        start = find("GuestReturnStart").rectangle()
+        stop = find("GuestReturnStop").rectangle()
+        status = find("GuestReturnStatus").rectangle()
+        footer = find("VDONinjaVersionStatus").rectangle()
+        assert track.bottom <= start.top == stop.top
+        assert max(start.bottom, stop.bottom) <= status.top < status.bottom <= footer.top
+        assert status.bottom <= find("GuestReturnEncoder").rectangle().top
+        capture("06-guest-return-short")
         find("GuestReturnStreamID").set_focus()
         guest_reached = set()
         for _ in range(22):
@@ -262,6 +272,7 @@ def main():
         assert {
             "GuestReturnPassword",
             "GuestReturnRoomID",
+            "GuestReturnVideoSource",
             "GuestReturnAudioTrack",
             "GuestReturnEncoder",
             "GuestReturnBitrate",

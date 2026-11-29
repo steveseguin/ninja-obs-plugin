@@ -126,6 +126,7 @@ private:
 
 	// OBS output handle
 	obs_output_t *output_;
+	const bool guestReturn_;
 
 	// Settings (protected by settingsMutex_)
 	OutputSettings settings_;

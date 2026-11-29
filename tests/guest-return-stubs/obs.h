@@ -11,6 +11,7 @@ enum obs_data_type { OBS_DATA_NUMBER, OBS_DATA_BOOLEAN };
 constexpr int OBS_ENCODER_CAP_DEPRECATED = 1;
 constexpr int OBS_ENCODER_CAP_INTERNAL = 8;
 constexpr int OBS_OUTPUT_SUCCESS = 0;
+constexpr int OBS_OUTPUT_ENCODE_ERROR = -8;
 constexpr int OBS_TEXT_DEFAULT = 0;
 struct obs_data_t {
 	std::map<std::string, std::string> strings;
@@ -84,6 +85,8 @@ namespace guest_stub
 inline int outputs = 0, services = 0, encoders = 0, forceStops = 0;
 inline bool failService = false, failOutput = false, failVideo = false, failAudio = false, failStart = false;
 inline bool failViewAdd = false;
+inline bool failDivisor = false;
+inline uint32_t outputWidth = 1920, outputHeight = 1080;
 inline int views = 0;
 inline obs_source_t source;
 inline obs_scene_t scene;
@@ -300,13 +303,13 @@ struct obs_video_info {
 };
 inline bool obs_get_video_info(obs_video_info *info)
 {
-	*info = {};
+	*info = {guest_stub::outputWidth, guest_stub::outputHeight};
 	return true;
 }
 inline bool obs_encoder_set_frame_rate_divisor(obs_encoder_t *encoder, uint32_t divisor)
 {
 	encoder->divisor = divisor;
-	return true;
+	return !guest_stub::failDivisor;
 }
 inline void obs_encoder_set_scaled_size(obs_encoder_t *encoder, uint32_t width, uint32_t height)
 {

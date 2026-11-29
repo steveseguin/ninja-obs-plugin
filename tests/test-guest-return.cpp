@@ -1,3 +1,5 @@
+#include <random>
+
 #include <gtest/gtest.h>
 
 #include "vdoninja-guest-return.h"
@@ -15,6 +17,9 @@ protected:
 		guest_stub::forceStops = 0;
 		guest_stub::source = {};
 		guest_stub::failViewAdd = false;
+		guest_stub::failDivisor = false;
+		guest_stub::outputWidth = 1920;
+		guest_stub::outputHeight = 1080;
 	}
 	void TearDown() override
 	{
@@ -40,6 +45,7 @@ TEST_F(GuestReturnTest, UsesSelectedMixerInSlotZeroAndDedicatedEncoders)
 		EXPECT_EQ(output->audioSlot, 0u);
 		EXPECT_EQ(output->audio->id, "ffmpeg_opus");
 		EXPECT_EQ(output->settings.numbers["audio_encoder_index"], 0);
+		EXPECT_TRUE(output->settings.numbers["guest_return"]);
 		EXPECT_EQ(output->video->settings.numbers["bf"], 0);
 		EXPECT_EQ(output->video->settings.strings["rate_control"], "CBR");
 		EXPECT_FALSE(output->settings.numbers["auto_inbound_enabled"]);
@@ -150,8 +156,9 @@ TEST_F(GuestReturnTest, DoesNotReplaceRunningOutputOrIdentity)
 TEST_F(GuestReturnTest, FreesResourcesAtEverySynchronousFailure)
 {
 	settings.videoSourceUuid = guest_stub::sourceUuid;
-	for (bool *failure : {&guest_stub::failService, &guest_stub::failOutput, &guest_stub::failVideo,
-	                      &guest_stub::failAudio, &guest_stub::failStart, &guest_stub::failViewAdd}) {
+	for (bool *failure :
+	     {&guest_stub::failService, &guest_stub::failOutput, &guest_stub::failVideo, &guest_stub::failAudio,
+	      &guest_stub::failStart, &guest_stub::failViewAdd, &guest_stub::failDivisor}) {
 		*failure = true;
 		GuestReturnOutput publisher;
 		EXPECT_FALSE(publisher.start(settings));
@@ -178,6 +185,67 @@ TEST_F(GuestReturnTest, ReportsAsyncFailureAndCanRestart)
 	EXPECT_TRUE(publisher.error().empty());
 	EXPECT_TRUE(publisher.busy());
 	EXPECT_EQ(guest_stub::outputs, 1);
+}
+
+TEST_F(GuestReturnTest, DistinguishesEncoderFailureFromConnectionFailure)
+{
+	GuestReturnOutput publisher;
+	for (int code : {OBS_OUTPUT_ENCODE_ERROR, -2, OBS_OUTPUT_SUCCESS}) {
+		ASSERT_TRUE(publisher.start(settings));
+		auto &signals = publisher.output()->signals;
+		calldata_t stopped{code};
+		signals.callback(signals.data, &stopped);
+		EXPECT_FALSE(publisher.busy());
+		EXPECT_EQ(publisher.error(), code == OBS_OUTPUT_ENCODE_ERROR ? "GuestReturn.EncodingStopped"
+		                             : code == OBS_OUTPUT_SUCCESS    ? ""
+		                                                             : "GuestReturn.ConnectionFailed");
+	}
+}
+
+TEST_F(GuestReturnTest, RandomizedRoutesScaleAndRestartWithoutLeakingSourcesOrEncoders)
+{
+	constexpr unsigned seed = 86291;
+	std::mt19937 random(seed);
+	GuestReturnOutput publisher;
+	const int heights[] = {0, 360, 540, 720, 1080};
+	for (int i = 0; i < 4000; ++i) {
+		SCOPED_TRACE(testing::Message() << "seed " << seed << ", iteration " << i);
+		guest_stub::outputWidth = random() % 7681;
+		guest_stub::outputHeight = random() % 4321;
+		settings.audioTrack = 1 + random() % 6;
+		settings.maxHeight = heights[random() % 5];
+		settings.frameRateDivisor = 1 + random() % 4;
+		settings.videoBitrate = 100 + random() % 49901;
+		settings.videoSourceUuid = random() % 2 ? guest_stub::sourceUuid : "";
+		const bool invalidSource = random() % 11 == 0;
+		if (invalidSource)
+			settings.videoSourceUuid.assign(1 + random() % 90, '!');
+		guest_stub::failDivisor = random() % 9 == 0;
+		const bool invalidSize = settings.maxHeight && (!guest_stub::outputWidth || !guest_stub::outputHeight);
+		const bool expected = !invalidSource && !guest_stub::failDivisor && !invalidSize;
+		ASSERT_EQ(publisher.start(settings), expected);
+		if (expected) {
+			auto *output = publisher.output();
+			EXPECT_EQ(output->audio->mixer, static_cast<size_t>(settings.audioTrack - 1));
+			EXPECT_EQ(output->video->divisor, static_cast<unsigned>(settings.frameRateDivisor));
+			EXPECT_EQ(output->video->media == obs_get_video(), settings.videoSourceUuid.empty());
+			if (settings.maxHeight && guest_stub::outputHeight > static_cast<unsigned>(settings.maxHeight)) {
+				EXPECT_EQ(output->video->width % 2, 0u);
+				EXPECT_GE(output->video->width, 2u);
+				EXPECT_EQ(output->video->height, static_cast<unsigned>(settings.maxHeight));
+			} else {
+				EXPECT_EQ(output->video->width, 0u);
+			}
+			if (random() % 2) {
+				calldata_t stopped{OBS_OUTPUT_ENCODE_ERROR};
+				output->signals.callback(output->signals.data, &stopped);
+			}
+		}
+		publisher.stop();
+		EXPECT_EQ(guest_stub::outputs + guest_stub::services + guest_stub::encoders + guest_stub::views, 0);
+		EXPECT_EQ(guest_stub::source.refs, 1);
+		EXPECT_EQ(guest_stub::source.activeRefs, 0);
+	}
 }
 
 TEST_F(GuestReturnTest, RejectsInvalidConfigurationBeforeAllocating)

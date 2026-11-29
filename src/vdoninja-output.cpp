@@ -634,7 +634,8 @@ obs_output_info vdoninja_output_info = {
 
 // Implementation
 
-VDONinjaOutput::VDONinjaOutput(obs_data_t *settings, obs_output_t *output) : output_(output)
+VDONinjaOutput::VDONinjaOutput(obs_data_t *settings, obs_output_t *output)
+    : output_(output), guestReturn_(obs_data_get_bool(settings, "guest_return"))
 {
 	loadSettings(settings);
 
@@ -1598,7 +1599,7 @@ void VDONinjaOutput::maybeLogPublishSummary(bool force)
 	const double maxReceiverJitterMs = static_cast<double>(feedbackStats.maxJitterTicks) * 1000.0 / 90000.0;
 
 	logInfo(
-	    "Publish: %.1f fps, %.0f kbps video, %.0f kbps audio, keyframe every %.1fs (avg %.0f KB, max %.0f KB, "
+	    "%s: %.1f fps, %.0f kbps video, %.0f kbps audio, keyframe every %.1fs (avg %.0f KB, max %.0f KB, "
 	    "%.0fx avg frame), %d viewers, queue %zu, dropped %llu, keyframe requests %llu (%llu primed), "
 	    "RTCP NACK %llu msgs/%llu packets, PLI %llu, FIR %llu, RR %llu, loss max %.1f%%, RTT max %llu ms, "
 	    "jitter max %.1f ms, REMB %llu (min %llu/max %llu kbps), malformed %llu, NACK cache %llu hit/%llu miss, "
@@ -1609,9 +1610,9 @@ void VDONinjaOutput::maybeLogPublishSummary(bool force)
 	    "audio packets %llu, RTP max step %.1f ms (large %llu, non-forward %llu), queue max %llu, delay %llu ms, "
 	    "dropped %llu, sent %llu, send errors %llu, audio RED %llu packets (%llu redundant/%llu primary-only, "
 	    "%.0f KB redundant)",
-	    fps, videoKbps, audioKbps, keyframeIntervalSec, avgKeyframeKb, static_cast<double>(maxKeyframeBytes) / 1024.0,
-	    burstRatio, peerManager_ ? peerManager_->getViewerCount() : 0, queueDepth,
-	    static_cast<unsigned long long>(droppedMediaFrames_.load(std::memory_order_relaxed)),
+	    guestReturn_ ? "Guest Return" : "Publish", fps, videoKbps, audioKbps, keyframeIntervalSec, avgKeyframeKb,
+	    static_cast<double>(maxKeyframeBytes) / 1024.0, burstRatio, peerManager_ ? peerManager_->getViewerCount() : 0,
+	    queueDepth, static_cast<unsigned long long>(droppedMediaFrames_.load(std::memory_order_relaxed)),
 	    static_cast<unsigned long long>(requests), static_cast<unsigned long long>(primed),
 	    static_cast<unsigned long long>(feedbackStats.nackMessages),
 	    static_cast<unsigned long long>(feedbackStats.nackRequestedPackets),

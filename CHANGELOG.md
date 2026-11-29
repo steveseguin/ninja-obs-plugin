@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Put Guest Return's Start, Stop and status beside its video source and audio track. The Guest Return tab explains how to send to a second room, and the live status names the selected picture.
+- Label Guest Return and main publishing statistics separately in the OBS log. Guest Return reports encoder failures and records which source, audio track and encoder settings were requested.
+
 ## [1.1.86] - 2026-11-29
 
 ### Added

@@ -13,6 +13,8 @@ required = {
     "VDONinja.Dock.LinkCopied",
     "WhepToken",
     "GuestReturn.Intro",
+    "GuestReturn.StreamRequired",
+    "GuestReturn.EncodingStopped",
     "GuestReturn.VideoSource",
     "GuestReturn.Program",
     "GuestReturn.MissingSource",

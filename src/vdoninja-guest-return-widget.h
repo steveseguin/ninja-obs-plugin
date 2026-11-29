@@ -28,7 +28,6 @@ private:
 	void saveSettings();
 	void refresh();
 	GuestReturnOutput publisher_;
-	QWidget *settingsPanel_;
 	QLineEdit *streamId_;
 	QLineEdit *password_;
 	QLineEdit *room_;
