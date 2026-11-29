@@ -3,6 +3,12 @@ name: macOS live OBS playback
 on:
   workflow_dispatch:
     inputs:
+      obs_version:
+        description: Official Apple-silicon OBS runtime
+        type: choice
+        options:
+          - 33.0.3
+          - 32.2.0
       build_run:
         description: Optional successful main packaging run ID to test its signed installer before release
         type: string
@@ -20,7 +26,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 15
     env:
-      OBS_VERSION: 33.0.3
+      OBS_VERSION: ${{ inputs.obs_version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
