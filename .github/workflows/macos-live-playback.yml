@@ -6,6 +6,7 @@ on:
       obs_version:
         description: Official Apple-silicon OBS runtime
         type: choice
+        default: '33.0.3'
         options:
           - 33.0.3
           - 32.2.0

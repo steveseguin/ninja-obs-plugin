@@ -24,12 +24,20 @@ async function main() {
     await obs.connect();
     const version = await obs.request('GetVersion');
     assert.equal(version.obsVersion, process.env.OBS_VERSION);
+    const stock = process.argv.includes('--stock');
+    const { inputKinds } = await obs.request('GetInputKindList');
+    assert.equal(inputKinds.some(kind => kind.startsWith('vdoninja_')), !stock);
     const { currentProgramSceneName } = await obs.request('GetCurrentProgramScene');
     assert.equal(currentProgramSceneName, 'Test');
     const { inputs } = await obs.request('GetInputList');
     assert.deepEqual(inputs, [], 'Expected the isolated fixture with no capture devices');
     await obs.request('CreateInput', {sceneName: 'Test', inputName: 'Color patches and tone', inputKind: 'ffmpeg_source',
       inputSettings: {is_local_file: true, looping: true, local_file: path.join(work, 'fixture.mkv')}, sceneItemEnabled: true});
+    if (stock) {
+      console.log('Stock OBS rendering fixture with only bundled plugins', await sampleRenderer(obs));
+      await obs.request('RemoveInput', {inputName: 'Color patches and tone'});
+      return;
+    }
     console.log('OBS rendering fixture before publishing', await sampleRenderer(obs));
     await obs.request('SetStreamServiceSettings', {streamServiceType: 'vdoninja_service',
       streamServiceSettings: {stream_id: stream, password: 'false', auto_inbound_enabled: false, enable_remote: false}});

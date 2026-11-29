@@ -13,6 +13,28 @@ socket_config="$config/plugin_config/obs-websocket/config.json"
 test ! -e "$socket_config"
 obs_pid=
 cleanup() {
+  local status=$?
+  if (( status != 0 )) && [[ -f "$work/obs.log" ]]; then
+    # Published diagnostics contain neither signaling payloads nor the WebSocket password.
+    grep -Ei 'error|failed|initializ|graphics|Loading module:|VDO.Ninja plugin loaded' "$work/obs.log" |
+      grep -Eiv 'password|candidate:|wss?://|https?://|signaling' | tail -n 45 || true
+    python3 - "$HOME/Library/Logs/DiagnosticReports" <<'PY'
+import json, pathlib, sys, time
+files = sorted(pathlib.Path(sys.argv[1]).glob('OBS*.ips'), key=lambda f: f.stat().st_mtime)
+if files and time.time() - files[-1].stat().st_mtime < 600:
+    with files[-1].open() as report:
+        report.readline()
+        crash = json.load(report)
+    print("OBS crash", crash.get('exception', {}).get('type'), crash.get('termination', {}).get('indicator'))
+    images = crash.get('usedImages', [])
+    for thread in crash.get('threads', []):
+        if thread.get('triggered'):
+            for frame in thread.get('frames', [])[:18]:
+                index = frame.get('imageIndex', -1)
+                name = images[index].get('name') if 0 <= index < len(images) else '?'
+                print(name, frame.get('symbol', ''))
+PY
+  fi
   if [[ -n "$obs_pid" ]]; then kill -TERM "$obs_pid" 2>/dev/null || true; fi
   rm -f "$socket_config"
   rm -rf "$work"
@@ -23,7 +45,9 @@ export OBS_WEBSOCKET_PASSWORD
 OBS_WEBSOCKET_PASSWORD=$(openssl rand -hex 24)
 printf '{"server_enabled":true,"server_port":4455,"auth_required":true,"server_password":"%s","first_load":false}' \
   "$OBS_WEBSOCKET_PASSWORD" > "$socket_config"
-printf '[General]\nMacOSPermissionsDialogLastShown=100\nLastVersion=553648131\n' > "$config/global.ini"
+IFS=. read -r major minor patch <<< "${OBS_VERSION:?Specify the OBS runtime under test}"
+printf '[General]\nMacOSPermissionsDialogLastShown=100\nLastVersion=%d\n' \
+  "$((major << 24 | minor << 16 | patch))" > "$config/global.ini"
 printf '[General]\nFirstRun=true\n[Basic]\nProfile=Playback\nProfileDir=Playback\nSceneCollection=Playback\nSceneCollectionFile=Playback\n' > "$config/user.ini"
 printf '{"name":"Playback","current_scene":"Test","current_program_scene":"Test","sources":[{"name":"Test","id":"scene","settings":{"items":[]}}]}' > "$config/basic/scenes/Playback.json"
 cat > "$profile/basic.ini" <<'INI'
@@ -53,19 +77,28 @@ done
 ffmpeg -v error -f lavfi -i "$pattern" -f lavfi -i sine=frequency=440:sample_rate=48000 \
   -t 4 -c:v ffv1 -pix_fmt bgr0 -c:a pcm_s16le -ac 2 "$work/fixture.mkv"
 
-/Applications/OBS.app/Contents/MacOS/OBS --disable-updater --disable-shutdown-check \
-  --profile Playback --collection Playback > "$work/obs.log" 2>&1 &
-obs_pid=$!
-for ((i=0; i<90; i++)); do
-  if nc -z 127.0.0.1 4455; then break; fi
-  kill -0 "$obs_pid" 2>/dev/null || break
-  sleep 1
-done
-if ! nc -z 127.0.0.1 4455; then
-  tail -n 60 "$work/obs.log"
-  exit 1
-fi
+start_obs() {
+  /Applications/OBS.app/Contents/MacOS/OBS --disable-updater --disable-shutdown-check \
+    --profile Playback --collection Playback "$@" > "$work/obs.log" 2>&1 &
+  obs_pid=$!
+  for ((i=0; i<90; i++)); do
+    if nc -z 127.0.0.1 4455 2>/dev/null; then return; fi
+    kill -0 "$obs_pid" 2>/dev/null || break
+    sleep 1
+  done
+  return 1
+}
+stop_obs() {
+  kill -TERM "$obs_pid"
+  wait "$obs_pid"
+  obs_pid=
+}
+echo "Starting the stock OBS rendering control"
+start_obs --only-bundled-plugins
+node scripts/check-macos-live-playback.cjs "$work" --stock
+stop_obs
+
+echo "Starting OBS with the installed VDO.Ninja plugin"
+start_obs
 CODEC_BROWSERS=chrome node scripts/check-macos-live-playback.cjs "$work"
-kill -TERM "$obs_pid"
-wait "$obs_pid"
-obs_pid=
+stop_obs

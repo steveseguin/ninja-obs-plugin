@@ -72,6 +72,25 @@ concealment. OBS shut down cleanly. This used synthetic media, software renderin
 and peers on the same server; physical capture and WAN/TURN remain unqualified.
 [Sanitized results](assets/native-obs33-validation.json).
 
+## Windows Guest Return playback on November 29, 2026
+
+Portable OBS 33.0.3 loaded the v1.1.87 Windows release DLL and sent a selected
+1080p60 source through NVENC H.264 with Opus while the main publisher was active.
+Each visible-Chrome result covers four 30-second samples, including viewer reloads.
+The display was configured for 1600 × 900 at 60 Hz.
+
+| Visible Chrome | Frames decoded | Display frames dropped / total | OBS render misses / output skips | RTP packet loss / freezes |
+| --- | ---: | ---: | ---: | ---: |
+| 143.0.7499.4 | 7,201 | 543 / 7,202 (7.5%) | 0 / 0 | 0 / 0 |
+| 158.0.8127.88 | 7,205 | 575 / 7,205 (8.0%) | 0 / 0 | 0 / 0 |
+
+In a separate run, Chrome 158 decoded 59.97 fps while its page received 56.8
+animation callbacks per second. On the same machine, a local 1080p60 H.264 file
+dropped 116 of 1,802 display frames (6.4%) with OBS publishing stopped. A
+browser-to-browser H.264 loopback also dropped display frames. These controls
+show that this workstation can drop display frames independently of the plugin.
+The observed percentages are specific to this setup.
+
 ## Validation performed
 
 The **same plugin built with OBS 32.2.0** was tested against libobs and the frontend
