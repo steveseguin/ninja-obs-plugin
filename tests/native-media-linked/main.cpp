@@ -2693,11 +2693,11 @@ void testWhepExistingBrokerProtocol()
 	require(callback("delete-request").empty(), "stream DELETE callback was not acknowledged");
 	require(manager.getViewerCount() == 2, "ambiguous stream DELETE disconnected active viewers");
 	players[0]->close();
-	// Some RTC backends close the UDP transport before the asynchronous DTLS
-	// close notification is delivered. Allow ICE consent expiry in that case;
-	// the stream-wide HTTP DELETE cannot identify this particular connection.
+	// Without a DTLS close alert, a nominated pair expires on ICE consent.
+	// A player closing before nomination can instead wait for our unreachable
+	// STUN server (~24s) and the ICE PAC timer (~40s) to finish.
 	const auto closing = std::chrono::steady_clock::now();
-	requireEventually([&] { return manager.getViewerCount() == 1; }, "closed player's connection was not retired", 45s);
+	requireEventually([&] { return manager.getViewerCount() == 1; }, "closed player's connection was not retired", 70s);
 	std::cout
 	    << "WHEP viewer close observed after "
 	    << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - closing).count()

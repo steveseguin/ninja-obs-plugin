@@ -1014,13 +1014,14 @@ if(BUILD_NATIVE_MEDIA_LINKED_GATE)
         COMMAND $<TARGET_FILE:vdoninja-native-media-linked-gate> "WHEP existing broker callback")
     add_test(NAME vdoninja-native-media-linked-whep-burst-5
         COMMAND $<TARGET_FILE:vdoninja-native-media-linked-gate> "WHEP existing broker callback")
+    # Allow broker setup and teardown in addition to the 70s ICE retirement check.
     set_tests_properties(
         vdoninja-native-media-linked-whep-burst-1
         vdoninja-native-media-linked-whep-burst-2
         vdoninja-native-media-linked-whep-burst-3
         vdoninja-native-media-linked-whep-burst-4
         vdoninja-native-media-linked-whep-burst-5
-        PROPERTIES LABELS "native-media-linked;whep-burst;release-linked" TIMEOUT 45)
+        PROPERTIES LABELS "native-media-linked;whep-burst;release-linked" TIMEOUT 100)
 
     message(STATUS "OBS/FFmpeg-linked native receiver media gate enabled")
 endif()

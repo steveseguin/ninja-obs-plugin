@@ -336,3 +336,7 @@ These are short, sequential receiver tests on BrowserStack's network, not a
 cellular or sustained-load qualification. TURN-only networks and macOS/Linux
 OBS publishing remain untested. BrowserStack Firefox H.264 remains unverified;
 the earlier local Firefox/OpenH264 results remain valid.
+
+## Arch viewer disconnect timing, November 29, 2026
+
+Six runs with Arch's libdatachannel 0.24.5 and libjuice 1.7.3 explained the intermittent 45-second timeout. When the player had completed ICE nomination, the publisher retired it in 27–28 seconds on consent expiry. Closing before nomination took 55.5 seconds in four runs. The fixture points STUN at an unused local port. The ICE connectivity timer starts after those STUN retries finish. In every run the other viewer stayed connected. The assertion now allows 70 seconds, and the outer CTest limit allows 100 seconds for the whole broker transaction.
