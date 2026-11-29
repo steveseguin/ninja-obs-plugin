@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.88] - 2026-11-29
+
 ### Changed
 - Viewer diagnostics report audio and video buffering independently and show how receiver delay changes during a run.
 
