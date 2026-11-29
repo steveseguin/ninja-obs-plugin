@@ -536,7 +536,7 @@ The deployed normal `https://vdo.ninja/` parser did **not** implement `buffer3` 
 Testing improvements in this repository:
 
 - Explicit `VDONINJA_VIEW_BUFFER_MS=0` now reaches the viewer; an unset variable still preserves browser defaults. Invalid values fail instead of silently measuring another setting. `VDONINJA_VIEW_PARAMS` reproduces a reported URL's playback options.
-- Local and BrowserStack reports retain per-track timing and buffer targets, interval latency summaries, and added Web Audio compensation. Counter resets, missing fields, and stalled streams cannot become false zero-latency results.
+- Local and BrowserStack reports retain per-track timing and buffer targets, interval latency summaries, and added Web Audio compensation. Current diagnostics use the midpoint of the two middle interval values for an even-count median and require at least 120 seconds to compare separate first and final minutes. Counter resets, missing fields, and stalled streams cannot become false zero-latency results.
 - `VDONINJA_REQUIRE_AUDIO_ENERGY=1` verifies received signal presence. For Web Audio playback, also use `VDONINJA_CAPTURE_DECODED_AUDIO=1`: verified PCM takes precedence over native counters, which can remain zero on that path. This is separate from continuity or physical-output validation.
 - `VDONINJA_BROWSERSTACK_CAPTURE_DECODED_FRAME=1` captures the decoded image when Android page screenshots omit the video layer. The full-resolution CBR frame was visually reviewed.
 

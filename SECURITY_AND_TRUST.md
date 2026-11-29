@@ -10,7 +10,7 @@ Every release includes `checksums.txt` with SHA-256 hashes for packaged artifact
 - macOS: GitHub release builds require Developer ID signing and Apple notarization. The plugin bundle and bundled
   dylibs are signed with `Developer ID Application`, the `.pkg` is signed with `Developer ID Installer`, and the
   notarization ticket is stapled and validated before upload.
-- Linux: unsigned tarball distribution
+- Linux: native Ubuntu archives and the downloadable Flatpak extension are listed in the release’s SHA-256 checksum file.
 
 Windows trust warnings can still appear when the signing certificate is not rooted in the user's trust store. The
 macOS ZIP is a manual-install/troubleshooting fallback; use the signed and notarized `.pkg` for the normal install.

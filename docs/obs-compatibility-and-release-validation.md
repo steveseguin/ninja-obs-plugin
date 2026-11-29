@@ -72,6 +72,10 @@ concealment. OBS shut down cleanly. This used synthetic media, software renderin
 and peers on the same server; physical capture and WAN/TURN remain unqualified.
 [Sanitized results](assets/native-obs33-validation.json).
 
+## macOS installed-bundle playback
+
+The published v1.1.88 Apple silicon bundle passed OBS 32.2.2 to Chrome H.264/Opus playback at 15 and 30 fps, before and after viewer reload. A browser publisher also reached the native OBS VP9 receiver. [Measurements and hosted-runner results](macos-installer-validation.md#v1188-playback-on-apple-silicon-hardware)
+
 ## Windows Guest Return playback on November 29, 2026
 
 Portable OBS 33.0.3 loaded the v1.1.87 Windows release DLL and sent a selected
@@ -183,8 +187,7 @@ runtime checks remain required and that malformed workflow wiring is rejected.
 
 ## Native media and live alpha interoperability
 
-Linux CI also builds the synthetic VP9 alpha publisher and runs all nine
-`release-linked` native media tests against real libdatachannel and FFmpeg.
+Linux CI also builds the synthetic VP9 alpha publisher and runs the `release-linked` native media suite against real libdatachannel and FFmpeg.
 These exercise receiver behavior, owner lifetime, and decoded alpha composition;
 no live signaling service is needed for these required checks.
 

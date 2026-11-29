@@ -77,9 +77,7 @@ OBS's existing encoder. Restart OBS after changing encoder type and verify the
 encoder actually used in the OBS log, including the VideoToolbox hardware-session
 message. The expected-encoder checks alone verify configuration, not runtime use.
 
-VDO.Ninja plugin publishing currently advertises H.264 only. HEVC, AV1, VP9,
-and ProRes encoder availability in OBS does not mean those codecs are valid for
-this browser publishing output.
+The primary output supports H.264, HEVC and AV1 when the OBS encoder and viewer support the selected codec and profile. Guest Return uses H.264 and Opus. The macOS runs below used H.264. For the tested encoder and decoder combinations, see [publishing codecs and green-screen color](../README.md#publishing-codecs-and-green-screen-color).
 
 ## Multi-viewer pressure
 
@@ -178,6 +176,9 @@ only when receiver statistics show the requested cap or loss. Use the UDP TURN
 proxy for deterministic packet-loss conclusions.
 
 ## Reading the result
+
+- `receiverLatencyAnalysis` reports audio and video separately using differences between consecutive receiver counters. Buffer growth compares median jitter-buffer delay in the first and last minutes of runs lasting at least 120 seconds. The measurement covers receiver buffering only.
+- `VDONINJA_REQUIRE_AUDIO_ENERGY=1` checks the local browser viewer for received signal. Use `VDONINJA_CAPTURE_DECODED_AUDIO=1` for decoded PCM when a Web Audio path reports zero WebRTC energy. The gate rejects a silent capture and requires the local browser viewer.
 
 - `videoContinuityAnalysis` summarizes `getStats()` rates, loss, freezes,
   stalls, and inter-frame variance.

@@ -204,6 +204,17 @@ The 30 fps stress check also recorded a failed interval with 18.9 decoded fps on
 
 The packaged module loaded against the official OBS 32.2.0 frameworks. In live startup attempts, stock OBS 32.2.0 on macOS 15 and 26, and stock OBS 32.2.2 on macOS 26, exited with third-party plugins disabled before the browser check could run. Live 32.2.x playback on these Mac runners remains unverified. [OBS 32.2.0 on macOS 15](https://github.com/steveseguin/ninja-obs-plugin/actions/runs/46310385899) · [OBS 32.2.0 on macOS 26](https://github.com/steveseguin/ninja-obs-plugin/actions/runs/46311434863) · [OBS 32.2.2 on macOS 26](https://github.com/steveseguin/ninja-obs-plugin/actions/runs/46310388170)
 
+## v1.1.88 playback on Apple silicon hardware
+
+On November 29, 2026, OBS 32.2.2 loaded the signed v1.1.88 bundle extracted from the published installer in a disposable user configuration. The installer checksum and Apple notarization verified. OBS published a 640×360 moving color fixture and tone to Chrome 158.0.8127.37 on the same Mac.
+
+| Target | Decoded fps before / after reload | Chrome dropped / total frames across both samples |
+| --- | --- | --- |
+| 15 fps | 15.02 / 14.93 | 0 / 301 |
+| 30 fps | 29.88 / 29.85 | 0 / 601 |
+
+All four measurement windows passed the reference-color and non-silent Opus checks with zero reported packet loss, freezes or OBS output skips. A separate PCM check accepted the tone and rejected a silent fixture. In the reverse direction, the native OBS source decoded VP9 at 1280×720 and registered non-silent audio. OBS shut down cleanly. These short local runs cover same-machine playback and viewer reload. The hosted-runner results above cover a different environment.
+
 ## September 5, 2026 local package cycle
 
 The command-line package installer was exercised on macOS 26.4.1 with OBS

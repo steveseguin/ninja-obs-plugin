@@ -101,6 +101,7 @@
 
       main {
         display: grid;
+        grid-template-columns: minmax(0, 1fr);
         gap: 14px;
         padding-bottom: 34px;
       }
@@ -277,9 +278,8 @@
             browser capture path or paid virtual-audio software.
           </p>
           <div class="answer">
-            <strong>What the plugin supports:</strong> one OBS audio mix, encoded as one VDO.Ninja-compatible Opus
-            stream. Route Scarlett 1–2 and 3–4 into that stereo mix in OBS. This solves a combined mic-and-piano feed;
-            it does not deliver four discrete channels to the receiver.
+            For one stereo mix, send both Scarlett pairs to OBS track 1. If the listener needs separate mic and
+            piano controls, <a href="#limits">publish two stereo feeds</a> using the main stream and Guest Return.
           </div>
         </section>
 
@@ -287,7 +287,7 @@
           <h2>1. Prepare OBS on the sender's Mac</h2>
           <ol>
             <li>
-              Use OBS Studio <strong>32.2.x</strong>. The current prebuilt macOS VDO.Ninja plugin package is for
+              Use native Apple silicon OBS <strong>32.2.x or 33.0.x</strong>. The channel-mapping example uses OBS 32.2. The current prebuilt macOS VDO.Ninja plugin package is for
               Apple silicon; an Intel Mac requires a compatible source build.
             </li>
             <li>Connect and power on the Scarlett before opening OBS.</li>
@@ -386,23 +386,22 @@
         </section>
 
         <section class="section" id="limits">
-          <h2>Current limits and future work</h2>
-          <ul>
-            <li>
-              The plugin publishes one OBS streaming destination and one selected OBS audio track. It does not publish
-              OBS tracks 1 and 2 as separate VDO.Ninja stream IDs at the same time.
-            </li>
-            <li>
-              The supported browser-compatible output is mono or stereo Opus. Sending a four-channel Opus packet is
-              not a substitute for two independently controllable stereo feeds.
-            </li>
-            <li>
-              If separate mic and piano feeds are required at the receiver, the plugin would need an auxiliary-output
-              feature: multiple simultaneous VDO.Ninja publishers, each with its own stream ID and OBS audio-track
-              selection. That is a larger feature than multichannel device capture; OBS 32.2 already provides the
-              device channel mapping used in this guide.
-            </li>
-          </ul>
+          <h2>Send mic and piano as two independent stereo feeds</h2>
+          <ol>
+            <li>In <strong>Advanced Audio Properties</strong>, assign the mic to track 1 and the piano to track 2.
+              Clear track 2 for the mic and track 1 for the piano. Check both tracks for other sources you want to exclude.</li>
+            <li>Use VDO.Ninja as the main streaming service, select streaming audio track 1, and start the mic feed
+              from the Studio dock's <strong>Publish</strong> tab. Copy its viewer link.</li>
+            <li>In <strong>Guest Return</strong>, choose a different stream ID, set <strong>Return audio track</strong>
+              to 2, select the picture to send, and start the return. Copy the return viewer link for the piano.</li>
+            <li>Open both viewer links and play each instrument in turn. The listener can now mute or adjust each feed
+              separately. Add <code>&amp;novideo</code> to either viewer link for audio-only listening.</li>
+          </ol>
+          <p>If OBS is already streaming to another service, you still have one independent VDO.Ninja feed through
+            Guest Return. To send both instruments over that feed, select the combined mix from step 4.
+            <a href="guest-return.html">Guest Return setup guide</a></p>
+          <p>The two-feed routing check used separate tones on Windows. A Scarlett on macOS still needs the
+            channel-by-channel listening check above. <a href="https://github.com/steveseguin/ninja-obs-plugin/blob/main/docs/guest-return-validation.md">Two-feed validation record</a></p>
         </section>
 
         <section class="section">

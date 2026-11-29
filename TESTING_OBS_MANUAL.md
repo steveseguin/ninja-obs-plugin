@@ -103,6 +103,8 @@ Pass criteria:
 - If video stalls, keyframe recovery resumes playback
 - OBS logs show native receiver mode plus received audio/video tracks
 
+For a VP9 check, use a browser publisher offering VP9. Confirm the OBS log reports `Native receiver selected VP9` and a decoded video frame, then check the moving picture and audio meter in OBS. The separate Playwright VP9 test observes decoded frames in a browser viewer.
+
 ## Capture for Regression Tracking
 
 - OBS log file
@@ -259,3 +261,8 @@ Validated recovery note: on the tested Pixel TURN/UDP route, `buffer=1000` gave 
 Video RED/ULPFEC note: Chromium, WebKit, and Firefox can advertise RED/ULPFEC payloads, and the current libwebrtc [receiver processes RED/ULPFEC](https://chromium.googlesource.com/external/webrtc/+/master/video/rtp_video_stream_receiver.cc). The plugin and its libdatachannel publisher path do not contain a video FEC generator, so adding SDP payload types alone would not produce recovery traffic. The libwebrtc [sender also disables H.264 ULPFEC when NACK is enabled](https://chromium.googlesource.com/external/webrtc/+/master/call/rtp_video_sender.cc) because that combination can require retransmitting FEC packets. SDP presence is therefore not recovery proof. Audio RED remains a valid negotiated option. Validate any future H.264 FEC implementation with a native generator and induced loss in supported receivers; FlexFEC is the preferred candidate.
 
 VP9 alpha note: BrowserStack can compare VP9 capability and ordinary color playback, but a normal browser does not composite the plugin's separate alpha track. The packaged Game Capture to native `VDO.Ninja Source` workflow in Test 14 is the release gate for transparency.
+
+## Guest Return and WHEP
+
+- **Independent return:** Leave the public destination selected. In Studio’s Guest Return tab, choose a source, select an audio track excluding guest mics and start the return. Switch program scenes, check that the guest still sees the selected source, then stop the return and verify that the public output stays active. [Host checklist](docs/guest-return-rehearsal.html)
+- **WHEP player:** On Studio’s Publish tab, copy the WHEP link while stopped. Start the VDO.Ninja main output and paste the endpoint into a compatible player. Verify moving video, audible program audio and playback after reconnecting. [WHEP setup](docs/whep.html)

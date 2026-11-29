@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Viewer checks now require decoded media. Receiver diagnostics use the median of the two middle values for even sample counts and compare the first and last minutes only after two minutes of playback.
+
 ## [1.1.88] - 2026-11-29
 
 ### Changed
@@ -225,7 +228,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Record real Linux OBS/browser frame, render, encoder and network-stress measurements, with strict regression tests for performance counters and reproducible native receiver recording/recovery tools.
 - Add an Arch/AUR development source recipe with package build, real media, pacman install/reinstall/removal, and OBS initialization checks.
 - Test the native archive installer against a fully installed official Ubuntu OBS package in an isolated container.
-- Initialize the packaged Linux plugin with OBS 32.2.0â€“32.2.2 in CI, verify source registration and repeated native receiver creation/destruction, and enforce a shutdown timeout.
+- Initialize the packaged Linux plugin with OBS 32.2.0–32.2.2 in CI, verify source registration and repeated native receiver creation/destruction, and enforce a shutdown timeout.
 - Require real native media and alpha-composition tests in Linux builds, and add an optional live alpha-site smoke test for dual-track decode, viewer reload, and clean shutdown.
 - Validate the same Linux release binary against official OBS 32.2.0, 32.2.1, and 32.2.2 runtimes, with 32.1.2 and 32.0.4 as incompatible-version controls.
 - Run the Linux release build on main and pull requests, with isolated install/uninstall regression tests and an extracted-package ELF loading and OBS API compatibility gate.
@@ -355,9 +358,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added a CI job that runs the unit tests under AddressSanitizer and UndefinedBehaviorSanitizer. The suite already contained fuzzers for data-channel and signaling message parsing, but with no sanitizer in CI they could only catch hard crashes, not out-of-bounds reads or undefined behavior.
 
 ### Fixed
-- Fixed a periodic freeze of both audio and video on published streams, reported as a stutter every 5-10 seconds. The VDO.Ninja service now clamps the stream encoder's keyframe interval to 2 seconds, honoring a tighter value if one is set. OBS leaves the interval at the encoder's own default of 250 frames â€” 8.3 seconds at 30fps â€” whenever "Keyframe Interval" is 0/auto, which is the default for both x264 and NVENC. That matters more here than for RTMP: libobs exposes no way to request an on-demand keyframe, so the GOP length is also the longest a viewer can stay broken after losing a packet, and each oversized keyframe arrives as a burst many times the per-frame bitrate budget. The `keyint` value recommended in the injected services catalog only ever applied to the RTMP-catalog entry, not to the plugin's own service, so nothing previously constrained it.
-- Stopped replaying the cached keyframe at viewers that had already decoded one. A viewer recovery request (RTCP PLI, or the data-channel equivalent) re-sent a keyframe still carrying the RTP timestamp of the GOP it was captured in, which rewound that viewer's timestamp while the encoder's live frames kept advancing â€” and could not repair the decode anyway, because the delta frames that followed still referenced the encoder's real frame sequence. The result was a self-sustaining loop of requests, with one observed log showing a viewer asking for a keyframe roughly once a second for the better part of a minute. Viewers that have not yet decoded a keyframe are still primed immediately, so connect time is unchanged.
-- Stopped a rewound RTP timestamp from forcing an RTCP sender report. The "is a sender report due" check subtracted timestamps as unsigned values, so a backwards timestamp wrapped to nearly 2^32 and always read as long overdue. That emitted a sender report pairing a rewound RTP timestamp with the current NTP time, corrupting the mapping viewers use to keep audio and video in sync â€” which is why the stall above affected both tracks rather than video alone.
+- Fixed a periodic freeze of both audio and video on published streams, reported as a stutter every 5-10 seconds. The VDO.Ninja service now clamps the stream encoder's keyframe interval to 2 seconds, honoring a tighter value if one is set. OBS leaves the interval at the encoder's own default of 250 frames — 8.3 seconds at 30fps — whenever "Keyframe Interval" is 0/auto, which is the default for both x264 and NVENC. That matters more here than for RTMP: libobs exposes no way to request an on-demand keyframe, so the GOP length is also the longest a viewer can stay broken after losing a packet, and each oversized keyframe arrives as a burst many times the per-frame bitrate budget. The `keyint` value recommended in the injected services catalog only ever applied to the RTMP-catalog entry, not to the plugin's own service, so nothing previously constrained it.
+- Stopped replaying the cached keyframe at viewers that had already decoded one. A viewer recovery request (RTCP PLI, or the data-channel equivalent) re-sent a keyframe still carrying the RTP timestamp of the GOP it was captured in, which rewound that viewer's timestamp while the encoder's live frames kept advancing — and could not repair the decode anyway, because the delta frames that followed still referenced the encoder's real frame sequence. The result was a self-sustaining loop of requests, with one observed log showing a viewer asking for a keyframe roughly once a second for the better part of a minute. Viewers that have not yet decoded a keyframe are still primed immediately, so connect time is unchanged.
+- Stopped a rewound RTP timestamp from forcing an RTCP sender report. The "is a sender report due" check subtracted timestamps as unsigned values, so a backwards timestamp wrapped to nearly 2^32 and always read as long overdue. That emitted a sender report pairing a rewound RTP timestamp with the current NTP time, corrupting the mapping viewers use to keep audio and video in sync — which is why the stall above affected both tracks rather than video alone.
 - Stopped a tolerated OBS SDK install hiccup from failing the whole Windows release build. The step already continued past a non-fatal `cmake --install` failure once the required import libraries existed, but left `$LASTEXITCODE` non-zero; since every following command is a PowerShell cmdlet and GitHub appends `exit $LASTEXITCODE` to `pwsh` steps, the step still failed. Upstream OBS trips this intermittently via a `libobs-opengl.dll` install race, which is what broke the v1.1.56 Windows job.
 - Made GitHub release titles consistent. The workflow titled new releases "Release v1.2.3" while all 41 earlier releases used the bare tag, so the releases page appeared to use two naming schemes; it now always titles a release with its tag, and the existing outliers were renamed to match.
 - Guaranteed a tagged build never leaves a release sitting as a draft. The publish step now explicitly clears the draft flag after every asset is uploaded, and marks non-prerelease builds as the latest release.
@@ -374,7 +377,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.1.55] - 2026-07-25
 
 ### Fixed
-- Shipped a CA-certificate bundle inside the macOS plugin and pointed the signaling TLS client at it â€” honoring an `SSL_CERT_FILE` override and falling back to common system trust stores â€” so WebSocket signaling no longer fails with "TLS connection failed" on Macs that lack a Homebrew OpenSSL trust store.
+- Shipped a CA-certificate bundle inside the macOS plugin and pointed the signaling TLS client at it — honoring an `SSL_CERT_FILE` override and falling back to common system trust stores — so WebSocket signaling no longer fails with "TLS connection failed" on Macs that lack a Homebrew OpenSSL trust store.
 
 ## [1.1.54] - 2026-07-19
 

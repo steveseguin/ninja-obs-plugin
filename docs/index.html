@@ -302,13 +302,17 @@
       }
 
       @media (max-width: 940px) {
-        .hero {
-          grid-template-columns: 1fr;
+        .topbar,
+        .nav {
+          flex-wrap: wrap;
         }
 
+        .hero,
+        .hero-side,
+        .sections,
         .steps,
         .mini-grid {
-          grid-template-columns: 1fr;
+          grid-template-columns: minmax(0, 1fr);
         }
       }
     </style>
@@ -372,11 +376,11 @@ https://vdo.ninja/?view=YourStreamID&amp;room=YourRoomID&amp;solo</code></pre>
               </div>
               <div class="step">
                 <strong>2. Configure OBS</strong>
-                <div>Use <code>VDO.Ninja Studio</code> for basic stream setup. Configure signaling, salt, ICE/TURN, and packet protection under <code>Settings -> Stream</code>.</div>
+                <div>In <code>VDO.Ninja Studio</code>, enter a stream ID on the Publish tab. Add a password or room if needed.</div>
               </div>
               <div class="step">
                 <strong>3. Go live</strong>
-                <div>With default settings, use OBS <code>Start Streaming</code> or Studio <code>Go Live</code> (same stream pipeline). After configuring advanced service options, use OBS <code>Start Streaming</code>. Then open <code>?view=StreamID</code> (or add <code>&amp;room=RoomID&amp;solo</code>).</div>
+                <div>With VDO.Ninja selected, click OBS <code>Start Streaming</code> or Studio <code>Go Live</code>. Both use the saved VDO.Ninja settings. Click <code>Copy Viewer Link</code> in Studio and open the link in a browser.</div>
               </div>
             </div>
           </section>

@@ -2,7 +2,9 @@
 
 This backlog tracks behavior that is confirmed by code inspection, still needs runtime validation, or needs a product decision before it should be changed. It is intentionally separate from the changelog: an item belongs here until it is reproduced, fixed, and covered by an appropriate test.
 
-Current reference point: plugin v1.1.65, OBS 32.2.x, reviewed 2026-08-09.
+The findings and task statuses below record the August 9, 2026 review of v1.1.65 with OBS 32.2.x.
+
+**Release follow-up for v1.1.88.** For items 1–2, the dock now copies active VDO.Ninja service settings before applying edits and synchronizes an empty service password when loading a session. Item 13’s scene-UUID fix is in the released source. Item 6 now has signed-package installation and playback coverage on Apple silicon. Use the current guides for setup and the scope of those checks. [Studio setup](../QUICKSTART.md) · [macOS validation](macos-installer-validation.md)
 
 ## Status Definitions
 

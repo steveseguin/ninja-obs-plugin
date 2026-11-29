@@ -1,6 +1,6 @@
 # Flatpak validation — 2026-11-01
 
-[v1.1.85 is published](https://github.com/steveseguin/ninja-obs-plugin/releases/tag/v1.1.85).
+These results cover the [v1.1.85 release](https://github.com/steveseguin/ninja-obs-plugin/releases/tag/v1.1.85).
 Distribution is a direct Flatpak bundle; there is no Flathub listing. All nine
 packages were downloaded and matched `checksums.txt` and GitHub asset digests.
 [Release verification](assets/flatpak/release-v1.1.85-verification.json).

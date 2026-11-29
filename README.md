@@ -74,7 +74,7 @@ Using VDO.Ninja only through Browser Sources can be limiting for some production
 ## Why Not Just WHIP/WHEP?
 
 WHIP/WHEP is excellent for standards-based ingest/egress, especially for server/CDN pipelines.  
-This plugin targets a different primary use case: live interactive VDO.Ninja workflows.
+This plugin supports live interactive VDO.Ninja workflows. You can also enable its WHEP endpoint to let a WHEP player watch the OBS stream. [WHEP setup guide](https://steveseguin.github.io/ninja-obs-plugin/whep.html)
 
 Where this plugin + VDO.Ninja is often stronger:
 
@@ -99,7 +99,7 @@ In practice, many teams use both: VDO.Ninja workflows for interactive contributi
 - `VDO.Ninja Source` defaults to a browser-backed viewer path; `Use Native Receiver (Experimental)` switches to an experimental native VP9/H.264/HEVC/AV1 video and Opus audio receive path.
 - Compatible dual-track VP9 alpha senders can preserve transparency in the native receiver. The tested user-facing path is [Game Capture](https://github.com/steveseguin/game-capture) publishing a Spout2 avatar/graphics source with VP9 alpha enabled.
 - Plugin injects a `VDO.Ninja` destination into OBS Stream service list via `rtmp-services` catalog compatibility.
-- `Tools -> VDO.Ninja Studio` provides basic publish setup, Go Live/Stop controls, generated links, and runtime peer stats. Advanced service options remain under `Settings -> Stream`.
+- `Tools -> VDO.Ninja Studio` provides basic publish setup, Go Live/Stop controls, generated links, and runtime peer stats. The Publish tab’s Advanced Settings contain the WHEP link key and local UDP port range.
 - Locale fallback to built-in English strings is supported if locale files are missing.
 - Remote OBS control is not yet a fully hardened command surface.
 
@@ -143,13 +143,12 @@ Portable OBS note: if launching from terminal, start `obs64.exe` from `bin\64bit
 2. Service: `VDO.Ninja`
 3. `Server` should stay at default (`wss://wss.vdo.ninja:443`) unless self-hosting or troubleshooting signaling; `wss://proxywss.rtc.ninja:443` is available as a fallback.
 4. For basic setup, open OBS -> `Tools` -> `VDO.Ninja Studio` and enter the stream ID, password, and optional room.
-   - Configure advanced options such as `Signaling Server`, `Salt`, custom ICE/TURN, and packet protection under `Settings -> Stream`; leave optional values blank to use defaults.
 5. `Stream Key` remains visible in OBS for compatibility; if you use it directly, set your stream ID or an advanced envelope:
    - URL: `https://vdo.ninja/?push=<StreamID>&password=<Password>&room=<RoomID>&salt=<Salt>&wss=<WSS_URL>`
    - Compact: `<StreamID>|<Password>|<RoomID>|<Salt>|<WSS_URL>`
 6. Click `Start Streaming`
 
-Studio note: `Go Live`/`Stop` use the same OBS `Start Streaming`/`Stop Streaming` pipeline and active stream slot. In **Guest Return**, choose **OBS Program**, a video source, or a scene under **Video source**. This independent H.264/Opus feed can run alongside a public stream. Select a return audio track that excludes the guest in OBS's Advanced Audio Properties; see [the guest-return setup](QUICKSTART.md#guest-return-alongside-a-public-stream). If you configured advanced service options, save them under `Settings -> Stream` and use OBS `Start Streaming`; Studio `Go Live` rebuilds the service from the dock's basic fields and default advanced values.
+Studio note: `Go Live`/`Stop` use the same OBS `Start Streaming`/`Stop Streaming` pipeline and active stream slot. In **Guest Return**, choose **OBS Program**, a video source, or a scene under **Video source**. This independent H.264/Opus feed can run alongside a public stream. Select a return audio track that excludes the guest in OBS's Advanced Audio Properties; see [the guest-return setup](QUICKSTART.md#guest-return-alongside-a-public-stream). When VDO.Ninja is the active service, Studio preserves its advanced settings when you click **Go Live**. Use **Copy Viewer Link** while live to share the running session’s stream ID, room, password, salt and signaling settings.
 
 The plugin parses stream-key URLs like:
 
@@ -195,7 +194,7 @@ Browser qualification is codec **and profile** specific. Local Windows checks us
 
 Firefox's AV1 BT.709 result matches Mozilla's [decoded color-space metadata issue](https://bugzilla.mozilla.org/show_bug.cgi?id=2016862). Do not treat codec availability as green-screen color qualification, or silently change the OBS matrix to work around it. H.264 remains the default. Unsupported answers are rejected without silently transcoding or reducing chroma. The BT.601 result above is a measured workaround at the stated resolution, not a guarantee for every receiver or resolution.
 
-AV1's [RTP offer/answer rules](https://aomediacodec.github.io/av1-rtp-spec/#723-usage-with-the-sdp-offeranswer-model) require the sender to stay within the receiver's advertised level and tier. The 720p60 native-to-native check passed at about 8 Mbps with a 120-frame GOP; the browser check failed negotiation. The plugin does not rewrite a level-8 bitstream as level 5 to bypass that constraint. H.264 1080p60 passed both browsers at about 12 Mbps with a 120-frame GOP and no measured output/render drops. OBS CPU was 13â€“14% for that workload, including software decoding of the lossless moving-texture fixture; this is not a plugin-only CPU measurement or a cross-machine benchmark.
+AV1's [RTP offer/answer rules](https://aomediacodec.github.io/av1-rtp-spec/#723-usage-with-the-sdp-offeranswer-model) require the sender to stay within the receiver's advertised level and tier. The 720p60 native-to-native check passed at about 8 Mbps with a 120-frame GOP; the browser check failed negotiation. The plugin does not rewrite a level-8 bitstream as level 5 to bypass that constraint. H.264 1080p60 passed both browsers at about 12 Mbps with a 120-frame GOP and no measured output/render drops. OBS CPU was 13–14% for that workload, including software decoding of the lossless moving-texture fixture; this is not a plugin-only CPU measurement or a cross-machine benchmark.
 
 Loss qualification is separate from clean playback. A local TURN proxy dropped every 50th downstream datagram (approximately 2%, including control/audio). The publisher now negotiates the WebRTC color-space RTP extension and sends SDR matrix/range metadata on the last packet of each frame when the viewer accepts it. Chrome 143 H.264 passed the updated loss thresholds with NACK recovery at about 6 Mbps. The first metadata run recorded about 30 FPS, no freezes and 1/255 color error. Repeating with the focused release DLL recorded 24 FPS, one freeze and 7/255 error initially, then 30 FPS, no freezes and 1/255 error after viewer reload. Earlier runs without this metadata recorded color shifts/freezes and remain in the local evidence. Chrome 143 AV1 at 640x360/BT.601 also recovered through NACK without measured freezes or color shifts. Firefox 155 did not negotiate this extension; its clean H.264 check passed, but its AV1 BT.709 limitation remains. Firefox did not establish a connection through this local TURN fixture, even with loopback enabled, so Firefox loss behavior remains unqualified. These finite runs are not a guarantee against every network failure.
 
@@ -311,15 +310,13 @@ ctest --test-dir build --output-on-failure
 
 ```bash
 npm ci
+npx playwright install chromium firefox
 npm test
 ```
 
-E2E covers:
+`npm test` runs five live Chromium scenarios using synthetic media and VDO.Ninja signaling. They cover publish/view playback, viewer reload, concurrent viewers, a special-character password, and advancing VP9 frames identified by the receiver’s codec statistics.
 
-- Publish -> view playback validation
-- Viewer reload continuity
-- One publisher -> multiple concurrent viewers
-- Firefox receive validation (Chromium publisher -> Firefox viewer)
+Run `npm run test:e2e:firefox-view` separately for a Chromium publisher and Firefox viewer. For an installed plugin, the [macOS playback check](docs/macos-installer-validation.md) exercises OBS publishing and Chrome playback before and after reload.
 
 Manual OBS test checklist:
 
@@ -342,9 +339,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\check-build-requir
 
 ## CI and Releases
 
-- `main` pushes run `CI`, `Code Quality`, and `GitHub Pages`.
+- Pushes to `main` run unit, sanitizer and formatting checks, Linux native, Arch and Flatpak package checks, and the documentation deployment workflows.
 - Tag pushes matching `v*` run cross-platform build/release packaging.
-- Current release workflow auto-builds Linux x86_64, Windows x64 ZIP + setup `.exe`, and macOS arm64 `.pkg` + ZIP; macOS release packages must pass strict signing/notarization validation before upload.
+- Release assets include two native Ubuntu archives, an x86-64 Flatpak bundle, two Windows x64 installer/ZIP pairs, and an Apple silicon macOS installer/ZIP pair. Release CI verifies the macOS installer signature and notarization before upload.
 - Both tag-triggered and manually dispatched release builds fail up front if any required macOS signing or notarization secret is missing; the workflow never publishes an unsigned macOS fallback.
 - Use `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\release.ps1 -Action status` to inspect release readiness.
 - Supported staged flow: `status` -> `prepare` -> `verify` -> `cut`.

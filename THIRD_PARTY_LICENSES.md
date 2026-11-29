@@ -32,6 +32,9 @@ licenses and where to find their full terms.
 - Source and license: https://curl.se/docs/copyright.html
 - Notes: Used for asynchronous HTTPS checks of public GitHub release metadata.
 
+6. FFmpeg (libavcodec, libavutil, libswscale and libswresample)
+- The native media paths link to these libraries. FFmpeg uses LGPL-2.1-or-later by default. Enabling GPL components makes the resulting FFmpeg build subject to the GPL. [FFmpeg licensing](https://ffmpeg.org/legal.html)
+
 ## Test / Dev Dependencies
 
 1. GoogleTest / GoogleMock

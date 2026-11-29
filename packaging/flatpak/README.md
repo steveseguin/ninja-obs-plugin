@@ -1,7 +1,6 @@
 # OBS Flatpak extension
 
-Keep OBS installed through Flatpak. This package is for x86-64 Linux and the current
-Flathub stable OBS runtime (OBS 33.0.1, Freedesktop 26.08). It is separate from the
+Keep OBS installed through Flatpak. This package is for x86-64 Linux and the Flathub stable OBS build using the Freedesktop 26.08 SDK. Package checks include OBS 33.0.3. It is separate from the
 native Ubuntu archive and the Arch source package.
 
 Distribution: downloadable release bundle; not listed on Flathub.

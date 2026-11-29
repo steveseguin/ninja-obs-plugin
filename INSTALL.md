@@ -210,7 +210,7 @@ Preferred installer:
 sudo installer -pkg obs-vdoninja-macos-arm64.pkg -target /
 ```
 
-Official release packages should be Developer ID signed, notarized, and stapled. The installer writes diagnostics to `/Library/Logs/obs-vdoninja-installer.log`, including OBS version, architecture, and bundle signature warnings when OBS is detected.
+Official release installers are Developer ID signed, notarized, and stapled. The installer repairs user OBS directories left unwritable by older packages. The installer writes diagnostics to `/Library/Logs/obs-vdoninja-installer.log`, including OBS version, architecture, and bundle signature warnings when OBS is detected.
 
 ZIP fallback:
 
@@ -220,6 +220,8 @@ chmod +x install.sh
 ```
 
 ### Uninstall
+
+Close OBS. From the extracted macOS ZIP, run the uninstaller as the user who runs OBS. It removes the executable from that user’s plugin directory. A `.pkg` installation also stores a copy at `/Library/Application Support/obs-studio/plugins/obs-vdoninja.plugin`. To remove that copy as well, move that specific bundle to the Trash in Finder with administrator access.
 
 ```bash
 chmod +x uninstall.sh
@@ -248,19 +250,15 @@ If scripts are not usable:
 - Copy `share/obs/obs-plugins/obs-vdoninja` into your OBS data path.
 
 **macOS:**
-OBS on macOS requires a `.plugin` bundle. Create this structure under `~/Library/Application Support/obs-studio/plugins/`:
+If the signed package is already installed system-wide, quit OBS and copy the complete signed bundle into the account that runs OBS:
+
+```bash
+mkdir -p "$HOME/Library/Application Support/obs-studio/plugins"
+ditto "/Library/Application Support/obs-studio/plugins/obs-vdoninja.plugin" \
+  "$HOME/Library/Application Support/obs-studio/plugins/obs-vdoninja.plugin"
 ```
-obs-vdoninja.plugin/
-  Contents/
-    Info.plist
-    MacOS/
-      obs-vdoninja    (the .so binary, renamed without extension)
-    Resources/
-      data/
-        locale/
-          en-US.ini
-          ...
-```
+
+For a fresh installation, open the release `.pkg` in Finder or run the extracted ZIP’s `install.sh`. The ZIP script assembles the bundle with its dependent libraries, localization files and property list, then signs it locally.
 
 ## Verify in OBS
 
@@ -299,7 +297,7 @@ Start-Process -FilePath "D:\OBS\obs-studio\bin\64bit\obs64.exe" -WorkingDirector
 
 Arch users should build the source package in
 [`packaging/arch`](packaging/arch/README.md), which links to Arch's installed
-OBS 32.2.x and media libraries. The Ubuntu binary archive is not an Arch package.
+OBS SDK (32.2 or newer) and media libraries. The resulting Arch package requires the same OBS major and minor version it was built against.
 The development recipe is available in this repository and is not yet published
 to the public AUR. Use `makepkg -si` to build/install and `pacman -R obs-vdoninja-git`
 to remove it. Rebuild after runtime ABI upgrades.

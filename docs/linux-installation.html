@@ -85,6 +85,7 @@
 
       main {
         display: grid;
+        grid-template-columns: minmax(0, 1fr);
         gap: 14px;
         padding-bottom: 34px;
       }
@@ -235,24 +236,25 @@
     figure{margin:24px 0}figure img{display:block;width:100%;height:auto;border-radius:8px;border:1px solid var(--line)}figcaption{font-size:.9rem;color:var(--muted);line-height:1.5;margin-top:8px}.table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse}th,td{text-align:left;vertical-align:top;padding:12px;border-bottom:1px solid var(--line);line-height:1.5}th{background:var(--accent-soft)}details{margin-top:18px;padding:14px;border:1px solid var(--line);border-radius:10px}summary{cursor:pointer;font-weight:700}section{scroll-margin-top:18px}a:focus-visible,summary:focus-visible{outline:3px solid var(--accent-strong);outline-offset:4px}p,li,td{overflow-wrap:anywhere}pre code{overflow-wrap:normal}</style></head><body><div class="wrap"><header><a class="brand" href="index.html">OBS Plugin for VDO.Ninja</a><nav class="nav" aria-label="Main"><a href="index.html">Home</a><a href="https://github.com/steveseguin/ninja-obs-plugin/releases/latest">Downloads</a></nav></header>
 <main>
 <section class="hero">
-<p class="eyebrow">Linux help · Updated September 6, 2026</p>
+<p class="eyebrow">Linux help · Updated November 29, 2026</p>
 <h1>Install VDO.Ninja in OBS on Linux</h1>
 <p class="lede">A step-by-step guide for native Ubuntu OBS. Using Flatpak? <a href="https://steveseguin.github.io/ninja-obs-plugin/flatpak.html">Use the Flatpak installation guide</a>.</p>
-<div class="answer"><strong>Supported package:</strong> the current Linux download targets <strong>native x86-64 OBS 32.2.x on Ubuntu 24.04</strong>. Snap and Flatpak installations use different environments; our archive’s installer does not support them.</div>
+<div class="answer">Choose the native x86-64 archive for <strong>your Ubuntu release</strong>. Ubuntu 24.04 supports OBS 32.2.x. Ubuntu 26.04 supports OBS 32.2.x and 33.0.x. The two packages use different FFmpeg libraries.</div>
 <p>Already seeing an error? Start with <a href="#load-error">“Plugin failed to load”</a>. You do not need to reinstall OBS or upgrade Ubuntu to collect the information we need.</p>
 <nav aria-label="On this page"><ul><li><a href="#identify">1. Identify your OBS installation</a></li><li><a href="#install">2. Install the plugin</a></li><li><a href="#verify">3. Check that it loaded</a></li><li><a href="#load-error">Troubleshoot a load error</a></li><li><a href="#uninstall">Uninstall safely</a></li><li><a href="#support">Send a useful support report</a></li></ul></nav>
 </section>
 <section class="section" id="identify"><h2>1. Identify your OBS installation</h2>
 <p>Open OBS and choose <strong>Help → About</strong> to see its version. The version number alone does not tell you whether it is native, Snap or Flatpak.</p>
-<div class="table-wrap"><table><thead><tr><th>Installation</th><th>What to do</th></tr></thead><tbody><tr><td>Native Ubuntu package / OBS PPA</td><td>Continue if OBS is 32.2.x and your computer is x86-64.</td></tr><tr><td>Snap from Ubuntu App Center</td><td>Do not use this archive as a Snap plugin installer. See <a href="#snap">Snap and duplicate shortcuts</a>.</td></tr><tr><td>Flatpak / Flathub</td><td>Keep Flatpak OBS and install our separate <a href="https://steveseguin.github.io/ninja-obs-plugin/flatpak.html">Flatpak bundle</a>.</td></tr><tr><td>Another distribution or ARM computer</td><td>Do not assume this Ubuntu x86-64 binary will work. Consult the <a href="https://github.com/steveseguin/ninja-obs-plugin/blob/main/INSTALL.md">installation reference</a> for other packaging/build options.</td></tr></tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th>Installation</th><th>What to do</th></tr></thead><tbody><tr><td>Native Ubuntu 24.04, x86-64</td><td>For OBS 32.2.x, download <code>obs-vdoninja-linux-x86_64.tar.gz</code>.</td></tr><tr><td>Native Ubuntu 26.04, x86-64</td><td>For OBS 32.2.x or 33.0.x, download <code>obs-vdoninja-linux-x86_64-ubuntu26.04.tar.gz</code>.</td></tr><tr><td>Snap from Ubuntu App Center</td><td>Do not use this archive as a Snap plugin installer. See <a href="#snap">Snap and duplicate shortcuts</a>.</td></tr><tr><td>Flatpak / Flathub</td><td>Keep Flatpak OBS and install our separate <a href="https://steveseguin.github.io/ninja-obs-plugin/flatpak.html">Flatpak bundle</a>.</td></tr><tr><td>Another distribution or ARM computer</td><td>Do not assume this Ubuntu x86-64 binary will work. Consult the <a href="https://github.com/steveseguin/ninja-obs-plugin/blob/main/INSTALL.md">installation reference</a> for other packaging/build options.</td></tr></tbody></table></div>
 <h3>Check from Terminal</h3>
 <p>Press <strong>Ctrl+Alt+T</strong> on Ubuntu. Copy only the lines inside the box, without a terminal prompt such as <code>$</code>. These commands only display information. “Not found” or “not installed” is useful information too.</p>
 <pre><code>uname -m
+cat /etc/os-release
 type -a obs obs-studio
 obs --version
 snap list obs-studio
 flatpak info com.obsproject.Studio</code></pre>
-<p>For this download, look for <code>x86_64</code> and OBS <code>32.2.x</code>. A path under <code>/snap/</code> indicates Snap. If several installations appear, use the <a href="#running">running-process check below</a> to identify the one you actually opened.</p>
+<p>Match <code>x86_64</code>, the Ubuntu <code>VERSION_ID</code>, and the OBS version to the table above. A path under <code>/snap/</code> indicates Snap. If several installations appear, use the <a href="#running">running-process check below</a> to identify the one you actually opened.</p>
 <details><summary>I need to install native OBS on Ubuntu</summary>
 <p>The <a href="https://obsproject.com/kb/linux-installation">OBS Project provides an Ubuntu PPA</a>. These commands add that software source and install OBS; they change your system and require your Ubuntu password.</p>
 <pre><code>sudo add-apt-repository ppa:obsproject/obs-studio
@@ -262,7 +264,7 @@ obs --version</code></pre>
 <p>Verify the resulting version before installing the plugin: a PPA may offer a newer version over time. Ubuntu 24.04’s stock OBS 30.0.2 is too old for this archive. If OBS itself will not launch, run <code>obs</code> in Terminal and share the error before adding the plugin. Do not repeatedly remove your OBS configuration.</p>
 </details></section>
 <section class="section" id="install"><h2>2. Download and install</h2>
-<ol><li>Close OBS.</li><li>Open the <a href="https://github.com/steveseguin/ninja-obs-plugin/releases/latest">latest release</a>. Under Assets, download <strong>obs-vdoninja-linux-x86_64.tar.gz</strong>. This is the Linux archive.</li><li>In Files, right-click the download and choose <strong>Extract</strong> or <strong>Extract Here</strong>. Open the extracted folder containing <code>install.sh</code> and <code>uninstall.sh</code>.</li><li>Right-click an empty area in that folder and choose <strong>Open in Terminal</strong>. Run the commands below.</li></ol>
+<ol><li>Close OBS.</li><li>Open the <a href="https://github.com/steveseguin/ninja-obs-plugin/releases/latest">latest release</a>. Under Assets, download the archive listed for your Ubuntu version in step 1.</li><li>In Files, right-click the download and choose <strong>Extract</strong> or <strong>Extract Here</strong>. Open the extracted folder containing <code>install.sh</code> and <code>uninstall.sh</code>.</li><li>Right-click an empty area in that folder and choose <strong>Open in Terminal</strong>. Run the commands below.</li></ol>
 <pre><code>chmod +x install.sh
 sudo ./install.sh</code></pre>
 <p><code>sudo</code> asks for your Ubuntu login password. Terminal normally shows no dots or characters as you type it; press Enter when finished. This installs for the system. Keep the extracted folder so you can run its uninstaller later.</p>
@@ -304,6 +306,6 @@ sudo ./uninstall.sh</code></pre>
 <p>Post in your existing support conversation or open a <a href="https://github.com/steveseguin/ninja-obs-plugin/issues">GitHub issue</a>. Please include:</p>
 <ul><li>The current OBS log link, or the plugin’s error lines and nearby context.</li><li>Your Ubuntu/Linux version and OBS version.</li><li>The output of the read-only commands in this guide, including the running executable path.</li><li>The plugin release number and downloaded filename.</li><li>Whether you ran the installer and uninstaller with <code>sudo</code>, without it, or both.</li></ul>
 <p>You do not need to reproduce streaming or packet-loss problems to diagnose a plugin that fails to load. If a leftover file is identified, we can help move that specific copy aside reversibly while preserving your OBS setup.</p>
-<p class="warning">These instructions describe the Linux archive reviewed at <strong>v1.1.67</strong>. Check the release notes for changes to supported OBS versions. Native installation checks do not constitute Snap or Flatpak runtime validation.</p>
+<p class="warning">The compatibility table covers the v1.1.88 release. For a later release, check its supported OBS versions before installing.</p>
 <p>More detail: <a href="https://github.com/steveseguin/ninja-obs-plugin/blob/main/INSTALL.md#install-linux">installation reference</a> · <a href="https://github.com/steveseguin/ninja-obs-plugin/blob/main/docs/obs-compatibility-and-release-validation.md">compatibility and validation</a>.</p>
 </section></main><footer>OBS Plugin for VDO.Ninja · <a href="index.html">Back to the plugin site</a></footer></div></body></html>

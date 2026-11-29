@@ -17,7 +17,7 @@ Use this checklist before publishing a GitHub release.
 - `AGPL-3.0-only` in repository metadata/docs (`README.md`, `CMakeLists.txt`, `package.json`).
 7. Sync release-signing secrets before tagging:
 - Run `scripts/sync-release-secrets-windows.ps1` to set `WIN_SIGN_CERT_B64` and `WIN_CSC_KEY_PASSWORD` from local `code-signing` repo.
-- Confirm `gh secret list --repo steveseguin/ninja-obs-plugin` contains required secrets.
+- Confirm the five required macOS signing and notarization secret names are present before dispatching a packaging build or pushing the tag. The metadata job checks these before the platform builds start. [macOS signing configuration](docs/macos-installer-validation.md#signing-and-notarization)
 8. Sync version metadata before release:
 - `CMakeLists.txt`
 - `src/plugin-main.h`
@@ -25,7 +25,8 @@ Use this checklist before publishing a GitHub release.
 - `package-lock.json`
 - `CHANGELOG.md`
 - release notes/tag text
-9. For Windows release validation, use the current portable OBS checklist and fallback note in:
+9. Verify that the release job publishes `checksums.txt` covering both Windows installer/ZIP pairs, both native Ubuntu archives, the Flatpak bundle and the Apple silicon installer/ZIP pair.
+10. For Windows release validation, use the current portable OBS checklist and fallback note in:
 - `docs/windows-obs32-build-and-validation.md`
 
 ## Recommended
@@ -36,9 +37,8 @@ Use this checklist before publishing a GitHub release.
 - Build date
 2. Include reproducible build instructions link:
 - `README.md` build section
-3. Include checksum files for release artifacts.
-4. Run both a normal publish test and a forced-primary-failure fallback test in portable OBS before tagging a Windows release.
-5. If release notes claim cellular / `srflx` success, capture phone-side WebRTC stats or equivalent candidate-pair evidence.
+3. Run both a normal publish test and a forced-primary-failure fallback test in portable OBS before tagging a Windows release.
+4. If release notes claim cellular / `srflx` success, capture phone-side WebRTC stats or equivalent candidate-pair evidence.
 
 ## Structured Flow
 

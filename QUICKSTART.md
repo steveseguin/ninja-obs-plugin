@@ -13,14 +13,13 @@ After installation, restart OBS and check:
 - `Settings -> Stream` includes service: `VDO.Ninja`
 - `Tools` menu includes: `VDO.Ninja Studio`
 
-If either is missing, reinstall and confirm plugin/data paths from `INSTALL.md`.
+If any of these entries is missing, reinstall and confirm plugin/data paths from `INSTALL.md`.
 
 ## 2) Publish your first stream
 
 1. In `Settings -> Stream`, set service to `VDO.Ninja`.
 2. Keep `Server` at default unless you use a custom signaling host.
 3. Use `Tools -> VDO.Ninja Studio` for basic setup: stream ID, password, optional room, viewer limit, links, and live controls.
-   - Configure advanced options such as `Signaling Server`, `Salt`, custom ICE/TURN, and packet protection under `Settings -> Stream`; leave optional values blank for defaults.
 4. The `Stream Key` box remains in OBS for compatibility; you can still use it directly with:
    - URL form: `https://vdo.ninja/?push=mytest123&password=secret&room=myroom&salt=vdo.ninja&wss=wss://wss.vdo.ninja:443`
    - Compact form: `mytest123|secret|myroom|vdo.ninja|wss://wss.vdo.ninja:443`
@@ -47,7 +46,7 @@ This controls the plugin publisher's local UDP sockets. It does not set browser-
 
 `VDO.Ninja Studio` `Go Live`/`Stop` map to the same OBS `Start Streaming`/`Stop Streaming` pipeline; they do not run as a second parallel destination.
 
-Starting VDO.Ninja publishing also applies Opus audio defaults for compatibility.
+Activating VDO.Ninja selects Opus for streaming audio. In a saved OBS profile, Simple Output stores the codec name `opus` and Advanced Output stores the installed Opus encoder ID.
 
 The Studio dock also provides generated links and runtime peer stats.
 
@@ -86,12 +85,12 @@ The dock's original **Go Live** and **Stop** buttons still control OBS's main st
 
 **Copy return viewer link** is for a monitor that only watches the return. It is different from the participating-guest invitation. Do not add the return itself back into the OBS program. The shared return cannot give everyone the exact public audio mix without also returning their own voices; keep the direct room conversation and exclude guest microphones from the return.
 
-For a short walkthrough, use the [visual host guide](https://steveseguin.github.io/ninja-obs-plugin/guest-return.html). See [room validation](docs/guest-return-room-validation.md) for the tested scope and screenshot evidence.
+For a short walkthrough, use the [visual host guide](https://steveseguin.github.io/ninja-obs-plugin/guest-return.html). See [room validation](https://github.com/steveseguin/ninja-obs-plugin/blob/main/docs/guest-return-room-validation.md) for the tested scope and screenshot evidence.
 
 ## 3) Ingest a VDO.Ninja stream in OBS
 
 1. Recommended today: use Browser Source or room-based auto-inbound.
-2. `VDO.Ninja Source` defaults to a browser-backed viewer. Enable `Use Native Receiver (Experimental)` only for native VP9/H.264/Opus testing or compatible VP9 alpha transparency.
+2. `VDO.Ninja Source` defaults to a browser-backed viewer. Enable `Use Native Receiver (Experimental)` for native H.264, VP9, HEVC or AV1 video with Opus audio. This mode also handles compatible dual-track VP9 alpha and six-channel `multiopus` senders.
 3. Confirm video/audio appears in preview/program.
 
 For six-channel audio reception, see the [native 5.1 audio guide](https://steveseguin.github.io/ninja-obs-plugin/six-channel-audio.html). Use a compatible six-channel `multiopus` sender, enable **Use Native Receiver (Experimental)** on the VDO.Ninja Source, and select **5.1** in OBS audio settings to preserve all six channels. A stereo OBS profile downmixes them. This is one multichannel source, not six separate mixer sources or recording tracks.
@@ -122,7 +121,7 @@ Browser Sources and normal browser viewers do not composite the alpha track; the
 
 ## 6) Useful advanced options
 
-Configure these under `Settings -> Stream`; the Studio dock does not expose them:
+For the main publisher, use the OBS **Server** field for custom signaling or include signaling and salt in the stream key shown in step 2. Advanced service properties include the options below. If your OBS Stream settings only show the service, server and stream key, automation can set the remaining properties through obs-websocket’s `SetStreamServiceSettings` with service type `vdoninja_service`. [Example publish check](https://github.com/steveseguin/ninja-obs-plugin/blob/main/scripts/obs-websocket-vdoninja-publish-check.cjs)
 
 - `Salt` (optional; blank uses default `vdo.ninja`) for compatibility/self-hosting needs
 - Custom signaling WebSocket URL (optional; blank uses default `wss://wss.vdo.ninja:443`)
@@ -148,7 +147,7 @@ Q: `Go Live` vs `Start Streaming` - are they different?
 A: No. In this plugin, `Go Live` in `Tools -> VDO.Ninja Studio` triggers the same OBS stream start/stop pipeline as `Start Streaming`.
 
 Q: Can I stream to VDO.Ninja and another destination at the same time?  
-A: Not with this plugin/service path by itself. It uses OBS's active stream output slot, so VDO.Ninja is the single active destination in that slot.
+A: Yes. Keep your public destination in OBS and use **VDO.Ninja Studio → Guest Return** to send the program, a scene, or a source to VDO.Ninja with its own audio track. **Go Live** on the Publish tab uses the main OBS stream slot. [Set up Guest Return](#guest-return-alongside-a-public-stream)
 
 Q: Where are Linux/macOS install steps?  
 A: See `INSTALL.md`:
@@ -161,4 +160,4 @@ Additional docs:
 - `TESTING_OBS_MANUAL.md`
 - `SECURITY_AND_TRUST.md`
 
-Visual guides: [Host setup](docs/guest-return.html) | [Guest joining](docs/guest-return-join.html) | [Pre-show check](docs/guest-return-rehearsal.html).
+Visual guides: [Host setup](https://steveseguin.github.io/ninja-obs-plugin/guest-return.html) | [Guest joining](https://steveseguin.github.io/ninja-obs-plugin/guest-return-join.html) | [Pre-show check](https://steveseguin.github.io/ninja-obs-plugin/guest-return-rehearsal.html).

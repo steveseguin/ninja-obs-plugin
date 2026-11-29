@@ -6,7 +6,7 @@ This guide is for building the plugin from a fresh clone on a new machine.
 
 Plugin builds (`BUILD_PLUGIN=ON`) require:
 
-1. A C++ toolchain and CMake
+1. CMake 3.16 or newer and a C++ compiler with C++17 support (C++20 on MSVC)
 2. OBS SDK headers and libraries
 3. `libdatachannel` CMake package (or equivalent install prefix)
 4. Qt Widgets development files (Qt6 preferred, Qt5 fallback)
@@ -16,7 +16,7 @@ Plugin builds (`BUILD_PLUGIN=ON`) require:
 
 Unit tests only (`BUILD_PLUGIN=OFF`) do not require OBS SDK, Qt, or `libdatachannel`.
 
-Release builds use libdatachannel **v0.20.2** with the bundled relay-policy patch.
+Release builds use libdatachannel **v0.20.2** with the bundled relay-policy, TCP send-lock and poll-callback fixes.
 After initializing its submodules, run
 `python scripts/patch-libdatachannel-relay.py PATH_TO_LIBDATACHANNEL` from this repo.
 Rebuild both libjuice and libdatachannel from clean objects: the patch changes their
@@ -34,7 +34,7 @@ ctest --test-dir build --output-on-failure
 ```
 
 To include the asynchronous update-check tests, install Qt Core/Network and libcurl development
-files and also configure with `-DBUILD_UPDATE_CHECK_TESTS=ON`. CI runs these tests with
+files and also configure with `-DBUILD_UPDATE_CHECK_TESTS=ON`. Build all configured targets with `cmake --build build`, then run CTest. CI runs these tests with
 simulated responses and real libcurl requests through a local fault-injection proxy,
 including prereleases, failures, timeouts, caching, and shutdown.
 
@@ -46,8 +46,8 @@ Install:
 
 1. Visual Studio 2022 Build Tools (MSVC + Windows SDK + CMake/Ninja support)
 2. CMake
-3. Git
-4. Node.js (only needed for Playwright e2e)
+3. Git and Python 3 for the pinned dependency patch
+4. Node.js 22 for browser diagnostics and Playwright E2E
 
 ### 2. Prepare dependency folders
 
@@ -65,14 +65,18 @@ Provide:
 2. Qt6 path containing `lib/cmake/Qt6/Qt6Config.cmake` (or pass that folder directly as `Qt6_DIR`)
 3. FFmpeg headers/libraries available through `CMAKE_PREFIX_PATH` (the OBS Windows dependency bundle already includes them)
 
-### 4. Build and install `libdatachannel` (example)
+### 4. Build the static Windows WebRTC dependency
+
+Use the Windows **Build libdatachannel** step in the [release workflow](.github/workflows/build.yml) for the library build and CMake package setup. It builds the `datachannel-static` target with OpenSSL and libjuice, stages its transitive libraries, and exports `RTC_STATIC` for consumers. Use the headers from that same patched checkout. The primary Windows build uses OBS SDK 32.2.0 and the legacy build uses 32.0.4.
+
+To prepare the source from the plugin repository root:
 
 ```powershell
 git clone --recursive --branch v0.20.2 https://github.com/paullouisageneau/libdatachannel.git D:\deps\libdatachannel
-cmake -S D:\deps\libdatachannel -B D:\deps\libdatachannel\build -G "Visual Studio 17 2022" -A x64 -DNO_EXAMPLES=ON -DNO_TESTS=ON -DCMAKE_BUILD_TYPE=Release
-cmake --build D:\deps\libdatachannel\build --config Release
-cmake --install D:\deps\libdatachannel\build --config Release --prefix D:\deps\libdatachannel-install
+python scripts/patch-libdatachannel-relay.py D:\deps\libdatachannel
 ```
+
+The paths below assume the generated static CMake package is available under `D:\deps\libdatachannel-install`. Substitute your staging directory if you used the workflow’s `local-libdatachannel` path.
 
 ### 5. Verify your dependency paths
 
@@ -203,8 +207,7 @@ The validated local commands are captured in
 
 ### Windows build succeeds, but OBS cannot load the plugin
 
-Check the built DLL's runtime imports and make sure they match the OBS runtime you are testing against. During the
-`2026-03-21` investigation, older local builds imported FFmpeg 60/58/7/4 while OBS 32.x required 61/59/8/5.
+Check the DLL with `dumpbin /dependents`. For `avcodec`, `avutil`, `swscale` and `swresample` respectively, the primary OBS 32.2.x/33.0.x build imports versions **62/60/9/6**. The legacy OBS 32.0.x/32.1.x build imports **61/59/8/5**. A dependency on `datachannel.dll` indicates a shared-library build.
 
 ### `rtc::PeerConnection::setLocalDescription` unresolved symbol on Windows
 

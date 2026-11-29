@@ -1,5 +1,7 @@
 # VDO.Ninja Workflow Map
 
+The detailed flow map below records the July 2026 implementation. For the v1.1.88 workflows added since that review, see [publishing codecs](../README.md#publishing-codecs-and-green-screen-color), [independent Guest Return](guest-return-validation.md), [WHEP hosting](whep-validation.md) and [six-channel reception](six-channel-audio.html).
+
 Last reviewed: 2026-07-05 after OBS chaos stress testing, native viewer
 session-rotation fixes, active media ownership fixes, official
 VDO.Ninja churn comparison, publisher track/data-channel churn harnessing,
@@ -11,10 +13,9 @@ media-control fanout, room-state/recovery/mesh cleanup alignment, and
 active-field precedence review, seeded chaos replay harnessing, and live
 Game Capture Spout2/VTube Studio VP9-alpha validation.
 
-Purpose: keep an AI-friendly, code-free map of how signaling, peer state, video,
-audio, data channels, and teardown currently flow through the plugin. This is
-not user documentation. It is a review aid for finding duplicated calls, missing
-state gates, stale sessions, callback lifetime bugs, and bad workflow edges.
+The July review traced signaling, peer state, video, audio, data channels, and
+teardown to identify duplicated calls, missing state gates, stale sessions, and
+callback lifetime bugs.
 
 ## Map Format
 
