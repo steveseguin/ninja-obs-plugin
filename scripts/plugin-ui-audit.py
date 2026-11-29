@@ -2,7 +2,8 @@
 
 Requires a stopped portable copy under artifacts, prepared by whep-host-native-e2e.py.
 No mouse/UIA Invoke is used to activate plugin controls. UIA supplies names and focus
-observations; Tab, Shift+Tab, Space and arrow keys drive the controls.
+observations and expands the source list for label inspection. Tab, Shift+Tab,
+Space and arrow keys exercise keyboard navigation.
 """
 
 import argparse
@@ -18,6 +19,7 @@ import psutil
 import win32clipboard
 from pywinauto import Application
 from pywinauto.controls.hwndwrapper import HwndWrapper
+from pywinauto.timings import wait_until_passes
 
 
 def main():
@@ -259,6 +261,21 @@ def main():
         assert max(start.bottom, stop.bottom) <= status.top < status.bottom <= footer.top
         assert status.bottom <= find("GuestReturnEncoder").rectangle().top
         capture("06-guest-return-short")
+        picker = find("GuestReturnVideoSource")
+        picker.expand()
+        popup = wait_until_passes(
+            4, 0.1,
+            lambda: next(
+                w for w in app.windows()
+                if w.class_name() == "QComboBoxPrivateContainer" and w.descendants(control_type="ListItem")
+            ),
+            exceptions=StopIteration,
+        )
+        popup.type_keys("{HOME}")
+        time.sleep(0.2)
+        choices = [item.window_text() for item in popup.descendants(control_type="ListItem")]
+        assert choices.count(translations["GuestReturn.Program"]) == 1, choices
+        popup.type_keys("{ESC}")
         find("GuestReturnStreamID").set_focus()
         guest_reached = set()
         for _ in range(22):
@@ -287,7 +304,10 @@ def main():
         find("GuestReturnAudioTrack").set_focus()
         # Restore the value after testing arrow-key editing.
         previous = find("GuestReturnAudioTrack").iface_value.CurrentValue
-        send_keys("{UP}{DOWN}")
+        forward, back = ("{DOWN}", "{UP}") if int(previous) == 6 else ("{UP}", "{DOWN}")
+        send_keys(forward)
+        assert find("GuestReturnAudioTrack").iface_value.CurrentValue != previous
+        send_keys(back)
         assert find("GuestReturnAudioTrack").iface_value.CurrentValue == previous
         find("GuestReturnAdvanced").set_focus()
         send_keys("{SPACE}")

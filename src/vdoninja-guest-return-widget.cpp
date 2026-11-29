@@ -31,6 +31,15 @@ class ReturnVideoSourcePicker : public QComboBox
 public:
 	using QComboBox::QComboBox;
 
+	QString sourceLabel(const QString &name) const
+	{
+		// A real source can have the name of either built-in choice. Keep the
+		// displayed labels distinct even if another source already uses the prefix.
+		if (name == program_ || name == unavailable_ || name.startsWith(sourcePrefix_))
+			return sourcePrefix_ + name;
+		return name;
+	}
+
 	void reload(const QString &selectedUuid)
 	{
 		QMultiMap<QString, QString> choices;
@@ -46,13 +55,13 @@ public:
 		// Rebuilding hundreds of unchanged rows also emits a model notification for each item.
 		if (!matches(choices)) {
 			clear();
-			addItem(obs_module_text("GuestReturn.Program"), QString());
+			addItem(program_, QString());
 			for (auto it = choices.cbegin(); it != choices.cend(); ++it)
-				addItem(it.key(), it.value());
+				addItem(sourceLabel(it.key()), it.value());
 		}
 		int index = findData(selectedUuid);
 		if (index < 0) {
-			addItem(obs_module_text("GuestReturn.MissingSource"), selectedUuid);
+			addItem(unavailable_, selectedUuid);
 			index = count() - 1;
 		}
 		setCurrentIndex(index);
@@ -65,13 +74,17 @@ public:
 	}
 
 private:
+	const QString program_ = QString::fromUtf8(obs_module_text("GuestReturn.Program"));
+	const QString unavailable_ = QString::fromUtf8(obs_module_text("GuestReturn.MissingSource"));
+	const QString sourcePrefix_ = QString::fromUtf8(obs_module_text("GuestReturn.VideoSource")) + QStringLiteral(" · ");
+
 	bool matches(const QMultiMap<QString, QString> &choices) const
 	{
 		if (count() != choices.size() + 1)
 			return false;
 		int row = 1; // Row zero is OBS Program.
 		for (auto it = choices.cbegin(); it != choices.cend(); ++it, ++row) {
-			if (itemText(row) != it.key() || itemData(row).toString() != it.value())
+			if (itemText(row) != sourceLabel(it.key()) || itemData(row).toString() != it.value())
 				return false;
 		}
 		return true;
@@ -358,8 +371,8 @@ void GuestReturnWidget::refresh()
 	if (!uuid.empty()) {
 		auto *source = getGuestReturnVideoSource(uuid);
 		sourceAvailable = source != nullptr;
-		const QString label =
-		    QString::fromUtf8(source ? obs_source_get_name(source) : obs_module_text("GuestReturn.MissingSource"));
+		const QString label = source ? videoSource_->sourceLabel(QString::fromUtf8(obs_source_get_name(source)))
+		                             : QString::fromUtf8(obs_module_text("GuestReturn.MissingSource"));
 		obs_source_release(source);
 		if (videoSource_->currentText() != label)
 			videoSource_->setItemText(videoSource_->currentIndex(), label);
