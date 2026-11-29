@@ -118,7 +118,31 @@ async function checkCodecBrowsers(stream, options, directory, sender) {
         }
         await wait(2000); const before = await snapshot();
         const obsBefore = {stats: await sender.request('GetStats'), output: await sender.request('GetStreamStatus')};
-        await wait(options.sampleMs || 10000); const after = await snapshot();
+        const duration = options.sampleMs || 10000;
+        let display;
+        if (options.headed && name === 'chrome') {
+          display = await page.evaluate(ms => new Promise(resolve => {
+            let first, last, ticks = 0, request;
+            let hidden = document.hidden;
+            const visibilityChanged = () => { hidden ||= document.hidden; };
+            const tick = timestamp => {
+              first ??= timestamp;
+              last = timestamp;
+              ++ticks;
+              request = requestAnimationFrame(tick);
+            };
+            document.addEventListener('visibilitychange', visibilityChanged);
+            request = requestAnimationFrame(tick);
+            setTimeout(() => {
+              cancelAnimationFrame(request);
+              document.removeEventListener('visibilitychange', visibilityChanged);
+              resolve({hidden, animationFps: ticks > 1 ? (ticks-1)*1000/(last-first) : 0});
+            }, ms);
+          }), duration);
+        } else {
+          await wait(duration);
+        }
+        const after = await snapshot();
         const obsAfter = {stats: await sender.request('GetStats'), output: await sender.request('GetStreamStatus')};
         const a = findVideo(before), b = findVideo(after); assert(a && b);
         assert.equal(a.id, b.id, 'Receiver changed during the measurement');
@@ -141,9 +165,10 @@ async function checkCodecBrowsers(stream, options, directory, sender) {
           metrics.playbackTotal = after.playback.total-before.playback.total;
           metrics.playbackDropped = after.playback.dropped-before.playback.dropped;
         }
+        if (display) metrics.animationFps = display.animationFps;
         result.phases.push({phase, metrics, before, after, obsBefore, obsAfter});
         if (name === 'chrome' && options.headed) {
-          assert(before.visibility === 'visible' && after.visibility === 'visible', 'Chrome was backgrounded');
+          assert(!display.hidden && before.visibility === 'visible' && after.visibility === 'visible', 'Chrome was backgrounded');
           assert(metrics.playbackTotal > 0, 'Chrome playback counters did not advance');
         }
         assert.equal(codec?.mimeType.toLowerCase(), mime);

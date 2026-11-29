@@ -3,6 +3,9 @@ name: macOS live OBS playback
 on:
   workflow_dispatch:
     inputs:
+      build_run:
+        description: Optional successful main packaging run ID to test its signed installer before release
+        type: string
       test_installer_change:
         description: Test the checkout's postinstall against the released payload before playback
         type: boolean
@@ -10,6 +13,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   playback:
@@ -23,18 +27,27 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - name: Install the released plugin and official OBS
+      - name: Install the packaged plugin and official OBS
         env:
           GH_TOKEN: ${{ github.token }}
+          BUILD_RUN: ${{ inputs.build_run }}
         run: |
           set -eu
           test "$(uname -m)" = arm64
           cd "$RUNNER_TEMP"
-          version=$(node -p "require(process.env.GITHUB_WORKSPACE + '/package.json').version")
-          gh release download "v$version" -R "$GITHUB_REPOSITORY" -p obs-vdoninja-macos-arm64.pkg -p checksums.txt
-          awk '$2 == "obs-vdoninja-macos-arm64.pkg"' checksums.txt > package.sha256
-          test -s package.sha256
-          shasum -a 256 -c package.sha256
+          if [[ -n "$BUILD_RUN" ]]; then
+            [[ "$BUILD_RUN" =~ ^[0-9]+$ ]]
+            gh run view "$BUILD_RUN" -R "$GITHUB_REPOSITORY" --json workflowName,event,headBranch,conclusion |
+              jq -e '.workflowName == "Build OBS VDO.Ninja Plugin" and .event == "workflow_dispatch" and .headBranch == "main" and .conclusion == "success"'
+            gh run download "$BUILD_RUN" -R "$GITHUB_REPOSITORY" -n obs-vdoninja-macos-arm64
+            spctl --assess --type install obs-vdoninja-macos-arm64.pkg
+          else
+            version=$(node -p "require(process.env.GITHUB_WORKSPACE + '/package.json').version")
+            gh release download "v$version" -R "$GITHUB_REPOSITORY" -p obs-vdoninja-macos-arm64.pkg -p checksums.txt
+            awk '$2 == "obs-vdoninja-macos-arm64.pkg"' checksums.txt > package.sha256
+            test -s package.sha256
+            shasum -a 256 -c package.sha256
+          fi
           curl --fail --location --retry 3 \
             "https://github.com/obsproject/obs-studio/releases/download/$OBS_VERSION/OBS-Studio-$OBS_VERSION-macOS-Apple.dmg" -o obs.dmg
           mkdir obs-volume

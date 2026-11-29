@@ -11,6 +11,13 @@ work=$(mktemp -d)
 profile="$config/basic/profiles/Playback"
 socket_config="$config/plugin_config/obs-websocket/config.json"
 test ! -e "$socket_config"
+obs_pid=
+cleanup() {
+  if [[ -n "$obs_pid" ]]; then kill -TERM "$obs_pid" 2>/dev/null || true; fi
+  rm -f "$socket_config"
+  rm -rf "$work"
+}
+trap cleanup EXIT
 mkdir -p "$profile" "$config/basic/scenes" "$(dirname "$socket_config")"
 export OBS_WEBSOCKET_PASSWORD
 OBS_WEBSOCKET_PASSWORD=$(openssl rand -hex 24)
@@ -49,11 +56,6 @@ ffmpeg -v error -f lavfi -i "$pattern" -f lavfi -i sine=frequency=440:sample_rat
 /Applications/OBS.app/Contents/MacOS/OBS --disable-updater --disable-shutdown-check \
   --profile Playback --collection Playback > "$work/obs.log" 2>&1 &
 obs_pid=$!
-cleanup() {
-  kill -TERM "$obs_pid" 2>/dev/null || true
-  rm -f "$socket_config"
-}
-trap cleanup EXIT
 for ((i=0; i<90; i++)); do
   if nc -z 127.0.0.1 4455; then break; fi
   kill -0 "$obs_pid" 2>/dev/null || break
@@ -66,3 +68,4 @@ fi
 CODEC_BROWSERS=chrome node scripts/check-macos-live-playback.cjs "$work"
 kill -TERM "$obs_pid"
 wait "$obs_pid"
+obs_pid=

@@ -1,6 +1,6 @@
 # macOS Installer Validation
 
-Current release artifacts target OBS `32.2.x` and build against the OBS `32.2.0` baseline. Users remaining on OBS 32.0-32.1 should use plugin release v1.1.63 or earlier because OBS 32.2 changed its bundled FFmpeg runtime.
+Current macOS packages support OBS `32.2.x` and `33.0.x` and use the OBS `32.2.0` build baseline. Users remaining on OBS 32.0-32.1 should use plugin release v1.1.63 or earlier because OBS 32.2 changed its bundled FFmpeg runtime.
 
 ## OBS Load Paths
 
@@ -18,7 +18,7 @@ The `.pkg` installer stores a system copy at:
 /Library/Application Support/obs-studio/plugins/obs-vdoninja.plugin
 ```
 
-During `postinstall`, it syncs that bundle into the active user's OBS plugin directory. This avoids the Apple Silicon issue where OBS does not scan the system-level `.plugin` bundle path by itself.
+During `postinstall`, the installer copies the bundle into the active user's OBS plugin directory. The copy runs as that user so OBS can create profiles on first launch. The installer also restores write access to the two OBS directories that older packages could create as root. Release CI exercises a fresh home, an affected home, and a home with an existing profile, including a second install in each case.
 
 ## Compatibility Checks
 
@@ -28,7 +28,7 @@ The macOS `.pkg` scripts perform these checks:
 - Install the bundle into the active user's OBS plugin directory.
 - Remove quarantine attributes and verify the installed bundle signature.
 - Log detected OBS apps from `/Applications`, `~/Applications`, and Spotlight metadata.
-- Warn when detected OBS does not match `32.2.x`.
+- Warn when detected OBS is outside the supported `32.2.x` and `33.0.x` versions.
 - Warn when detected OBS architecture slices do not overlap the plugin architecture slices.
 - Warn when OBS is not found, while still installing the plugin into the user OBS plugin directory.
 
@@ -179,7 +179,7 @@ Before publishing a macOS release, cover this matrix:
 | Apple Silicon Mac, native OBS 32.2.x from `/Applications/OBS.app` | Loads `obs-vdoninja` successfully. |
 | Apple Silicon Mac, native OBS 32.2.x from a nonstandard path | Loads from the user plugin directory. |
 | Apple Silicon Mac, OBS not installed yet | Installer succeeds and logs that OBS was not found. |
-| Apple Silicon Mac, OBS outside 32.2.x (for example 31.x, 32.0-32.1, or 33.x) | Installer succeeds but logs an OBS version warning. |
+| Apple Silicon Mac, OBS outside the supported versions (for example 31.x or 32.0-32.1) | Installer succeeds but logs an OBS version warning. |
 | Apple Silicon Mac running Intel OBS under Rosetta | Installer logs architecture mismatch; OBS will not load the arm64 package. |
 | Intel Mac with arm64 package | Installer preinstall fails with a clear architecture error. |
 | Intel Mac with future x86_64 package | Should load in the matching supported OBS version. |
@@ -191,6 +191,8 @@ Loading module: obs-vdoninja
 [VDO.Ninja] Loading VDO.Ninja plugin v<version>
 [VDO.Ninja] VDO.Ninja plugin loaded successfully
 ```
+
+The **macOS live OBS playback** workflow installs the package on a clean Apple-silicon runner, launches the official OBS app, and publishes synthetic video and audio to a temporary stream. Visible Chrome must decode H.264 and a non-silent Opus signal, match the reference colors, and recover after reloading. The job logs OBS render misses, decoded frames, Chrome display drops, and browser animation cadence separately. Run it manually against the release, or supply a successful main packaging run ID to test its signed installer before release.
 
 ## September 5, 2026 local package cycle
 
