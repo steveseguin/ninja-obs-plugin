@@ -16,7 +16,7 @@ cleanup() {
   local status=$?
   if (( status != 0 )) && [[ -f "$work/obs.log" ]]; then
     # Published diagnostics contain neither signaling payloads nor the WebSocket password.
-    grep -Ei 'error|failed|initializ|graphics|Loading module:|VDO.Ninja plugin loaded' "$work/obs.log" |
+    grep -Eih 'error|failed|initializ|graphics|Loading module:|VDO.Ninja plugin loaded' "$work/obs.log" "$work/obs.err" |
       grep -Eiv 'password|candidate:|wss?://|https?://|signaling' | tail -n 45 || true
     if [[ ${testing_stock:-false} == true ]]; then
       tail -n 30 "$work/obs.log" | grep -Eiv 'password|wss?://|https?://' || true
@@ -84,19 +84,26 @@ ffmpeg -v error -f lavfi -i "$pattern" -f lavfi -i sine=frequency=440:sample_rat
   -t 4 -c:v ffv1 -pix_fmt bgr0 -c:a pcm_s16le -ac 2 "$work/fixture.mkv"
 
 start_obs() {
-  /Applications/OBS.app/Contents/MacOS/OBS --disable-updater --disable-shutdown-check \
-    --profile Playback "$@" > "$work/obs.log" 2>&1 &
-  obs_pid=$!
+  # Launch the installed app through Launch Services, as Finder does. Only
+  # operate on the OBS process started in this otherwise clean account.
+  if pgrep -x -u "$(id -u)" OBS >/dev/null; then return 1; fi
+  : > "$work/obs.log"
+  : > "$work/obs.err"
+  open -n -W -a /Applications/OBS.app --stdout "$work/obs.log" --stderr "$work/obs.err" \
+    --args --disable-updater --disable-shutdown-check --profile Playback "$@" &
+  launcher_pid=$!
   for ((i=0; i<90; i++)); do
-    if nc -z 127.0.0.1 4455 2>/dev/null; then return; fi
-    kill -0 "$obs_pid" 2>/dev/null || break
+    if [[ -z "$obs_pid" ]]; then obs_pid=$(pgrep -x -u "$(id -u)" OBS || true); fi
+    if [[ -n "$obs_pid" ]] && nc -z 127.0.0.1 4455 2>/dev/null; then return; fi
+    kill -0 "$launcher_pid" 2>/dev/null || break
     sleep 1
   done
   return 1
 }
 stop_obs() {
   kill -TERM "$obs_pid"
-  wait "$obs_pid"
+  wait "$launcher_pid"
+  grep -q 'Freeing OBS context data' "$work/obs.log" "$work/obs.err"
   obs_pid=
 }
 echo "Starting the stock OBS rendering control"
