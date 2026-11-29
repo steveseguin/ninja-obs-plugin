@@ -511,3 +511,58 @@ BrowserStack accepted the requested network profiles, but a diagnostic 1-Mbps ca
 The viewer harness now saves decode timing, buffer targets, audio energy/concealment details, and rendered video dimensions. `--capture-decoded-frame 1` optionally writes a PNG after measurement; use it when Android page screenshots omit the video layer. It confirms decoded image content independently of the page screenshot, without claiming display smoothness. `--capture-presentation 1 --expected-fps 60` records presentation diagnostics; `--require-presentation 1` additionally gates success on them.
 
 Evidence, raw metrics, decoded frames, module hashes, and the browsable report are under `artifacts/browserstack-packet-size-1.1.72/`. Portable OBS configuration, DLL, and locale were restored and hash-compared with the backup; the local build was restored to the 1200-byte default. No plugin release or packet-size option was added for these test-only changes.
+
+### Sustained Low-Latency Review (2026-11-03)
+
+Pulled `main`; it was already current at `e43ffc4`. Rebuilt the plugin and verified the loaded DLL path and SHA-256 in a separate portable OBS 32.2.2 copy. The original OBS installations were not modified. Synthetic 1080p60 QuickSync video used ICQ 28 or CBR 8000 kbps, zero B-frames, two-second keyframes, and approximately 510 kbps Opus. Each run had simultaneous local Chromium 145 and BrowserStack Pixel 9 / Chrome 152 receivers. The phone selected direct `srflx` UDP; this was not a cellular or KRD-device test.
+
+The normal viewer parameters were `proaudio=1&noaudioprocessing&buffer=0&audiobuffer=0`. Values below are medians of interval-based **video jitter-buffer delay**, comparing the first and final minute. They are not measured screen-to-screen latency. Audio/video counters are kept separate, and cumulative counters are subtracted before averaging.
+
+| Test | Duration | Local first → final minute | Android first → final minute | Android freezes |
+| --- | ---: | ---: | ---: | ---: |
+| ICQ 28 with confirmed audio | 10 min | 77 → 78 ms | 93 → 124 ms | 0 |
+| CBR 8000 with confirmed audio | 10 min | 41 → 69 ms | 48 → 87 ms | 0 |
+| ICQ 28, `noaudio` playback diagnostic | 5 min | 32 → 36 ms | 14 → 12 ms | 0 |
+| Alpha `buffer3=0`, exploratory comparison | 5 min | 82 → 100 ms | 126 → 137 ms | 1 |
+
+ICQ averaged about 7.8 Mbps of received video; CBR averaged about 8.18 Mbps. The ICQ audio-enabled phone run requested many video retransmissions and ended with an eight-packet loss-counter increase. CBR ended with zero reported loss. The plugin's queues did not accumulate over time. ICQ keyframes reached about 885 KB; CBR keyframes were substantially smaller. These sequential Internet tests cannot isolate every network or device variable, so CBR is a useful setting to compare, not a guaranteed latency fix.
+
+The `noaudio` diagnostic started a fresh viewer without audio in the playing video element but still received about 19 MB of audio packets during five minutes. Audio playout counters did not advance, while video buffering stayed around 12–14 ms on Android despite continued retransmission requests. This suggests an audio playback/synchronization contribution, but does not prove the precise cause or establish that disabling audio in an existing session clears accumulated delay. It does not justify removing audio from a user's real workflow or promise synchronized 10 ms playback.
+
+The initial ten-minute ICQ control accidentally carried silent audio because the motion fixture relied on desktop capture. It is retained separately as `icq28-remote`, not counted as an audible-audio pass. Its Android buffer grew from 88 to 156 ms; local buffering stayed around 64 ms. The fixture now routes its oscillator directly into OBS.
+
+The deployed normal `https://vdo.ninja/` parser did **not** implement `buffer3` on this date; `https://vdo.ninja/alpha/` did. The alpha comparison therefore also changed viewer version and audio processing. It did not improve latency and must not be described as a proven fix. Its additional Web Audio delay node stayed at zero. Chromium reported zero native `totalAudioEnergy` on that processing path; a separate local PCM capture confirmed non-silent processed audio despite that counter. The phone's processed audio was not independently captured, and physical speaker output and A/V alignment were not certified. The initial alpha run's failed stats-only audio gate remains in the evidence rather than being relabeled a clean pass.
+
+Testing improvements in this repository:
+
+- Explicit `VDONINJA_VIEW_BUFFER_MS=0` now reaches the viewer; an unset variable still preserves browser defaults. Invalid values fail instead of silently measuring another setting. `VDONINJA_VIEW_PARAMS` reproduces a reported URL's playback options.
+- Local and BrowserStack reports retain per-track timing and buffer targets, interval latency summaries, and added Web Audio compensation. Counter resets, missing fields, and stalled streams cannot become false zero-latency results.
+- `VDONINJA_REQUIRE_AUDIO_ENERGY=1` verifies received signal presence. For Web Audio playback, also use `VDONINJA_CAPTURE_DECODED_AUDIO=1`: verified PCM takes precedence over native counters, which can remain zero on that path. This is separate from continuity or physical-output validation.
+- `VDONINJA_BROWSERSTACK_CAPTURE_DECODED_FRAME=1` captures the decoded image when Android page screenshots omit the video layer. The full-resolution CBR frame was visually reviewed.
+
+The plugin build, 57 JavaScript measurement checks, and 145 focused sender timing, pacing, RTP, RTCP, Opus, publishing, and bitrate unit tests passed. Long-run raw reports, screenshots, PCM captures, loaded-module evidence, and positive/negative audio-control results are retained under `artifacts/latency-review/`. No plugin runtime code, VDO.Ninja web code, or release version changed.
+
+For KRD, compare CBR around 8000 kbps against ICQ 28 using the same resolution, frame rate, Opus settings, and minimum-buffer URL. This leaves more room below his reported 11 Mbps trouble point. Further attempts to force video ahead of audio need viewer-side experiments and explicit A/V-sync measurement; repeated refreshes or a new plugin checkbox are not established solutions.
+
+#### Same-connection audio comparison
+
+The BrowserStack harness also accepts an optional boolean `playAudio` per phase. For a controlled audio on/off/on comparison, use three phases with `networkProfile: "none"`, `durationMs: 120000`, and `playAudio` set to `true`, `false`, and `true`. This is a test-only intervention in the browser page: the middle phase attaches the original video track to a video-only media stream, then the final phase restores the original audio/video stream. It does not stop incoming tracks or renegotiate the peer connection. Four seconds of settling time plus the normal one-second phase delay are excluded from measurements after each intervention.
+
+Reports retain the original stream and video track IDs, per-sample playback track counts, per-track RTP IDs/SSRCs, and selected candidate-pair ID when available. An audio comparison fails if the requested playback state does not persist throughout its phase. The validation additionally checks that audio packets continue arriving during the silent phase, audio playout counters stop and resume, and the original receiver tracks remain connected.
+
+The [WebRTC receiver-buffer specification](https://w3c.github.io/webrtc-pc/#dom-rtcrtpreceiver-jitterbuffertarget) permits the browser to constrain its actual target according to conditions, without changing the application's requested value returned by the getter. Consequently, observing `jitterBufferTarget: 0` verifies the request, not zero actual delay. The specification also describes synchronization between audio/video receiver targets; it does not establish the cause of a particular measured delay.
+
+Both six-minute follow-up runs passed, with two minutes per phase. Values below are medians of interval video jitter-buffer delay on the real BrowserStack Pixel 9:
+
+| Encoder | Audio playing | Audio removed from playback | Original audio/video restored |
+| --- | ---: | ---: | ---: |
+| CBR 8000 kbps | 102 ms | 102 ms | 92 ms |
+| ICQ 28 | 134 ms | 137 ms | 188 ms |
+
+The original stream, playing video track, and RTP identities stayed unchanged in each run. Audio transport continued at about 7.7 MB per phase; audio playout counters and signal energy stopped during the middle phase and resumed afterward. Both receiver targets stayed at zero throughout. No measured phase reported a video freeze, dropped frame, or net packet loss. The ICQ run also retained one selected candidate-pair ID throughout; that identifier was not captured in the CBR run. Both isolated OBS instances shut down cleanly, and both decoded phone screenshots were visually reviewed.
+
+**Correction to the earlier interpretation:** the 12–14 ms result came from a fresh viewer started with `noaudio`. Removing audio after buffering had built up did not reproduce that result in either follow-up. Restoring audio could increase delay further. Audio playback/synchronization remains a plausible contributor, but its exact role is not isolated, and an audio toggle is not a validated buffer-reset technique. These are receiver-buffer measurements, not physical end-to-end latency or a certification of audible A/V alignment.
+
+CBR again had lower video-buffer measurements, but median phone RTT differed between runs (about 41–42 ms for CBR versus 69–73 ms for ICQ). Therefore the tests do not establish an encoder-only latency improvement. Keep CBR as a bandwidth-control comparison for KRD's laptop, not a guaranteed latency fix. No production plugin or VDO.Ninja change is justified by these results.
+
+Follow-up evidence: `artifacts/latency-review/cbr8-validate-aba-remote/`, `icq28-validate-aba-remote/`, and `aba-validation.json`. Recheck all recorded comparison conditions with `node artifacts/latency-review/check-aba.cjs`. Measurement regression coverage now includes failed toggles, an unexpected mid-phase audio restoration, paused/missing playback, and the ordinary non-comparison path.

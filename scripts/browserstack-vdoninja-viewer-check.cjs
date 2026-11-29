@@ -1,7 +1,6 @@
 const fs = require("fs");
 const path = require("path");
-const { chromium, _android } = require("playwright");
-const playwrightPackage = require("@playwright/test/package.json");
+const { analyzeReceiverLatency } = require("../tests/tools/receiver-latency-analysis.cjs");
 const {
   analyzePresentationContinuity,
   analyzeVisualSequence,
@@ -233,6 +232,9 @@ function parsePhases(raw) {
         `Network phase ${index + 1} needs customNetwork or networkProfile`,
       );
     }
+    if (phase.playAudio !== undefined && typeof phase.playAudio !== "boolean") {
+      throw new Error(`Network phase ${index + 1} playAudio must be a boolean`);
+    }
     return {
       name: String(phase.name || `phase-${index + 1}`),
       ...(phase.customNetwork
@@ -240,6 +242,7 @@ function parsePhases(raw) {
         : { networkProfile: String(phase.networkProfile) }),
       durationMs: asPositiveInteger(phase.durationMs, 15000),
       expectAdvance: phase.expectAdvance !== false,
+      ...(phase.playAudio === undefined ? {} : { playAudio: phase.playAudio }),
       requireNetworkEffect: isEnabled(phase.requireNetworkEffect),
       expectedMediaKbps: asNonNegativeNumber(phase.expectedMediaKbps),
     };
@@ -251,6 +254,15 @@ function browserStackWebSocket(caps) {
     "wss://cdp.browserstack.com/playwright?caps=" +
     encodeURIComponent(JSON.stringify(caps))
   );
+}
+
+function audioPlaybackMatches(samples, playAudio) {
+  if (playAudio === undefined) return true;
+  return samples.length > 0 && samples.every((sample) => {
+    const playing = sample.videos.filter((video) => video.videoTracks > 0 && video.videoWidth > 0);
+    return playing.length === 1 && !playing[0].paused &&
+      (playAudio ? playing[0].audioTracks > 0 : playing[0].audioTracks === 0);
+  });
 }
 
 async function webDriverRequest(method, pathname, body) {
@@ -435,6 +447,7 @@ async function connectSafariWebDriver(profile, caps) {
 }
 
 function buildCapabilities(profile, profileName, firstPhase, buildName) {
+  const playwrightPackage = require("@playwright/test/package.json");
   const caps = {
     ...profile.caps,
     project: "OBS VDO.Ninja Plugin",
@@ -463,6 +476,7 @@ async function connectBrowserStack(profile, caps) {
   if (profile.ios) {
     return connectSafariWebDriver(profile, caps);
   }
+  const { chromium, _android } = require("playwright");
   const webSocket = browserStackWebSocket(caps);
   if (profile.android) {
     const device = await _android.connect(webSocket);
@@ -840,21 +854,34 @@ async function collectSnapshot(page) {
       };
       try {
         const stats = await peerConnection.getStats();
+        peer.receiverBufferTargets = (peerConnection.getReceivers?.() || []).map((receiver) => ({
+          kind: receiver.track?.kind,
+          jitterBufferTarget: receiver.jitterBufferTarget ?? null,
+          playoutDelayHint: receiver.playoutDelayHint ?? null,
+        }));
         const byId = new Map();
-        stats.forEach((stat) => byId.set(stat.id, stat));
+        const selectedPairIds = new Set();
+        stats.forEach((stat) => {
+          byId.set(stat.id, stat);
+          if (stat.type === "transport" && stat.selectedCandidatePairId) {
+            selectedPairIds.add(stat.selectedCandidatePairId);
+          }
+        });
         stats.forEach((stat) => {
           if (stat.type === "inbound-rtp" && !stat.isRemote) {
             const codec = byId.get(stat.codecId);
             peer.inbound.push({
+              id: stat.id,
+              ssrc: stat.ssrc,
               kind: stat.kind || stat.mediaType || "",
               codec: codec ? codec.mimeType || "" : "",
-              bytesReceived: stat.bytesReceived || 0,
+              bytesReceived: stat.bytesReceived ?? null,
               packetsReceived: stat.packetsReceived || 0,
               packetsLost: stat.packetsLost || 0,
               packetsDiscarded: stat.packetsDiscarded || 0,
-              framesDecoded: stat.framesDecoded || 0,
-              framesDropped: stat.framesDropped || 0,
-              freezeCount: stat.freezeCount || 0,
+              framesDecoded: stat.framesDecoded ?? null,
+              framesDropped: stat.framesDropped ?? null,
+              freezeCount: stat.freezeCount ?? null,
               totalFreezesDuration: stat.totalFreezesDuration || 0,
               keyFramesDecoded: stat.keyFramesDecoded || 0,
               totalDecodeTime: stat.totalDecodeTime ?? null,
@@ -870,10 +897,10 @@ async function collectSnapshot(page) {
               fecPacketsReceived: stat.fecPacketsReceived || 0,
               fecPacketsDiscarded: stat.fecPacketsDiscarded || 0,
               jitter: stat.jitter || 0,
-              jitterBufferDelay: stat.jitterBufferDelay || 0,
+              jitterBufferDelay: stat.jitterBufferDelay ?? null,
               jitterBufferTargetDelay: stat.jitterBufferTargetDelay ?? null,
               jitterBufferMinimumDelay: stat.jitterBufferMinimumDelay ?? null,
-              jitterBufferEmittedCount: stat.jitterBufferEmittedCount || 0,
+              jitterBufferEmittedCount: stat.jitterBufferEmittedCount ?? null,
               totalSamplesReceived: stat.totalSamplesReceived ?? null,
               totalAudioEnergy: stat.totalAudioEnergy ?? null,
               totalSamplesDuration: stat.totalSamplesDuration ?? null,
@@ -882,19 +909,20 @@ async function collectSnapshot(page) {
                 stat.insertedSamplesForDeceleration ?? null,
               removedSamplesForAcceleration:
                 stat.removedSamplesForAcceleration ?? null,
-              concealedSamples: stat.concealedSamples || 0,
+              concealedSamples: stat.concealedSamples ?? null,
               concealmentEvents: stat.concealmentEvents || 0,
             });
           }
           if (
             stat.type === "candidate-pair" &&
-            (stat.selected || stat.nominated) &&
+            (selectedPairIds.size ? selectedPairIds.has(stat.id) : stat.selected || stat.nominated) &&
             stat.state === "succeeded"
           ) {
             const local = byId.get(stat.localCandidateId);
             const remote = byId.get(stat.remoteCandidateId);
             peer.selectedCandidatePair = {
-              currentRoundTripTime: stat.currentRoundTripTime || 0,
+              id: stat.id,
+              currentRoundTripTime: stat.currentRoundTripTime ?? null,
               availableIncomingBitrate: stat.availableIncomingBitrate || 0,
               availableOutgoingBitrate: stat.availableOutgoingBitrate || 0,
               localCandidateType: local ? local.candidateType || "" : "",
@@ -922,6 +950,10 @@ async function collectSnapshot(page) {
       videos,
       peers,
       receiverCodecs,
+      audioCompensation: Object.values(window.session?.rpcs || {}).flatMap((peer) =>
+        Object.values(peer?.inboundAudioPipeline || {}).map((pipeline) => ({
+          addedDelayMs: pipeline?.delayNode ? pipeline.delayNode.delayTime.value * 1000 : null,
+        }))),
     };
   });
 }
@@ -1322,7 +1354,34 @@ async function main() {
     }
 
     for (const phase of phases) {
+      process.stderr.write(`[browserstack-viewer] starting ${phase.name} (${phase.durationMs} ms)\n`);
       const networkUpdate = await updateNetwork(sessionId, phase);
+      let playbackChange = null;
+      if (phase.playAudio !== undefined) {
+        // Diagnostic only: keep the peer and received tracks alive so transport
+        // load stays constant while testing the effect of audio playback.
+        playbackChange = await page.evaluate(async (playAudio) => {
+          const video = Array.from(document.querySelectorAll("video")).find(
+            (candidate) => candidate.srcObject && candidate.videoWidth > 0,
+          );
+          if (!video) throw new Error("No playing video for audio comparison");
+          const original = video.__latencyOriginalStream || video.srcObject;
+          if (!original.getAudioTracks().length) {
+            throw new Error("Audio comparison requires an original audio track");
+          }
+          video.__latencyOriginalStream = original;
+          const stream = playAudio ? original : new MediaStream(original.getVideoTracks());
+          if (video.srcObject !== stream) video.srcObject = stream;
+          await video.play();
+          return {
+            playAudio,
+            originalStreamId: original.id,
+            videoTrackIds: stream.getVideoTracks().map((track) => track.id),
+            audioTrackIds: stream.getAudioTracks().map((track) => track.id),
+          };
+        }, phase.playAudio);
+        await page.waitForTimeout(4000);
+      }
       await page.waitForTimeout(1000);
       const first = await collectSnapshot(page);
       const samples = [first];
@@ -1340,10 +1399,14 @@ async function main() {
       report.phaseResults.push({
         ...phaseDelta(first, last, phase, expectedMediaKbps),
         networkUpdate,
+        playbackChange,
+        audioPlaybackMatched: audioPlaybackMatches(samples, phase.playAudio),
         first,
         last,
         samples,
+        receiverLatencyAnalysis: analyzeReceiverLatency(samples),
       });
+      process.stderr.write(`[browserstack-viewer] completed ${phase.name}\n`);
     }
 
     if (presentationCaptureActive) {
@@ -1419,6 +1482,7 @@ async function main() {
     report.ok =
       hasPlayableVideo(report.finalSnapshot) &&
       report.phaseResults.every((phase) => phase.advancedAsExpected) &&
+      report.phaseResults.every((phase) => phase.audioPlaybackMatched) &&
       report.phaseResults.every(
         (phase) =>
           !phase.requireNetworkEffect ||
@@ -1516,7 +1580,11 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(error && error.stack ? error.stack : String(error));
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(error && error.stack ? error.stack : String(error));
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { parsePhases, audioPlaybackMatches, collectSnapshot };

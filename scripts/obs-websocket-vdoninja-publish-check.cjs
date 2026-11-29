@@ -4,6 +4,7 @@ const crypto = require("crypto");
 const childProcess = require("child_process");
 const { verifyExpectedEncoderMode } = require("../tests/tools/obs-encoder-validation.cjs");
 const { analyzeObsPerformance } = require("../tests/tools/obs-performance-analysis.cjs");
+const { analyzeReceiverLatency, hasNonSilentReceivedAudio } = require("../tests/tools/receiver-latency-analysis.cjs");
 const {
   hasAudioConcealment,
   analyzePcm16Le,
@@ -20,6 +21,18 @@ const {
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function viewerParametersFromEnvironment(env = process.env) {
+  const params = new URLSearchParams(env.VDONINJA_VIEW_PARAMS || "");
+  if (env.VDONINJA_VIEW_BUFFER_MS !== undefined) {
+    const buffer = Number(env.VDONINJA_VIEW_BUFFER_MS);
+    if (!Number.isFinite(buffer) || buffer < 0 || env.VDONINJA_VIEW_BUFFER_MS.trim() === "") {
+      throw new Error("VDONINJA_VIEW_BUFFER_MS must be a nonnegative number");
+    }
+    params.set("buffer", String(buffer));
+  }
+  return params;
 }
 
 function createToneWav(sampleRate, toneHz, durationSeconds, amplitude = 0.08) {
@@ -349,6 +362,9 @@ function startBrowserStackViewerCheck(viewUrl, outputDir, stamp) {
   if (capturePresentation) {
     args.push("--capture-presentation=1");
   }
+  if (browserStackBooleanOverride("VDONINJA_BROWSERSTACK_CAPTURE_DECODED_FRAME", false)) {
+    args.push("--capture-decoded-frame=1");
+  }
   if (
     browserStackBooleanOverride(
       "VDONINJA_BROWSERSTACK_REQUIRE_PLAYBACK_CLOCK",
@@ -531,6 +547,7 @@ async function collectViewerSnapshot(page) {
           let jitterBufferEmittedCount = 0;
           let packetsDiscarded = 0;
           const selectedCandidatePairs = [];
+          const inboundRtp = [];
           const byId = new Map();
           const transportSelectedPairs = new Set();
           stats.forEach((stat) => {
@@ -541,6 +558,9 @@ async function collectViewerSnapshot(page) {
           });
           stats.forEach((s) => {
             if (s.type === "inbound-rtp" && !s.isRemote) {
+              // Keep per-track counters: latency needs interval deltas, and audio
+              // samples must never be averaged together with video frames.
+              inboundRtp.push({ ...s });
               packetsLost += s.packetsLost || 0;
               if (s.kind === "video") {
                 videoPacketsLost += s.packetsLost || 0;
@@ -579,24 +599,31 @@ async function collectViewerSnapshot(page) {
             }
             if (
               s.type === "candidate-pair" &&
-              (s.selected || s.nominated || transportSelectedPairs.has(s.id)) &&
+              (transportSelectedPairs.size ? transportSelectedPairs.has(s.id) : s.selected || s.nominated) &&
               s.state === "succeeded"
             ) {
               const local = byId.get(s.localCandidateId);
               const remote = byId.get(s.remoteCandidateId);
               selectedCandidatePairs.push({
+                id: s.id,
                 localCandidateType: local ? local.candidateType || "" : "",
                 localProtocol: local ? local.protocol || "" : "",
                 localRelayProtocol: local ? local.relayProtocol || "" : "",
                 remoteCandidateType: remote ? remote.candidateType || "" : "",
                 remoteProtocol: remote ? remote.protocol || "" : "",
                 remoteRelayProtocol: remote ? remote.relayProtocol || "" : "",
-                currentRoundTripTime: s.currentRoundTripTime || 0,
+                currentRoundTripTime: s.currentRoundTripTime ?? null,
               });
             }
           });
           pcStats.push({
             state: pc.connectionState,
+            inboundRtp,
+            receiverBufferTargets: (pc.getReceivers?.() || []).map((receiver) => ({
+              kind: receiver.track?.kind,
+              jitterBufferTarget: receiver.jitterBufferTarget ?? null,
+              playoutDelayHint: receiver.playoutDelayHint ?? null,
+            })),
             inboundVideoBytes,
             inboundAudioBytes,
             framesDecoded,
@@ -642,6 +669,10 @@ async function collectViewerSnapshot(page) {
       ),
       videos,
       pcStats,
+      audioCompensation: Object.values(window.session?.rpcs || {}).flatMap((peer) =>
+        Object.values(peer?.inboundAudioPipeline || {}).map((pipeline) => ({
+          addedDelayMs: pipeline?.delayNode ? pipeline.delayNode.delayTime.value * 1000 : null,
+        }))),
       timestamp: Date.now(),
     };
   });
@@ -1521,7 +1552,7 @@ async function main() {
   if (expectedViewerRelayProtocol && !["udp", "tcp", "tls"].includes(expectedViewerRelayProtocol)) {
     throw new Error("Expected viewer relay protocol must be udp, tcp or tls");
   }
-  const viewParams = new URLSearchParams();
+  const viewParams = viewerParametersFromEnvironment();
   if (process.env.VDONINJA_VIEW_TURN) viewParams.set("turn", process.env.VDONINJA_VIEW_TURN);
   viewParams.set("view", streamId);
   if (roomId) {
@@ -1530,9 +1561,6 @@ async function main() {
   }
   if (password) {
     viewParams.set("password", password);
-  }
-  if (viewBufferMs > 0) {
-    viewParams.set("buffer", String(viewBufferMs));
   }
   if (requestAudioRed) {
     viewParams.set("audiocodec", "red");
@@ -1801,6 +1829,9 @@ async function main() {
           width: 1920,
           height: 1080,
           fps: 60,
+          // Capture the fixture's oscillator directly, without depending on
+          // desktop audio being enabled in the user's OBS configuration.
+          reroute_audio: true,
           shutdown: false,
           restart_when_active: false,
         },
@@ -2603,6 +2634,7 @@ async function main() {
       totalPcMetric(secondPlayable, "freezeCount") -
       totalPcMetric(continuityBaseline, "freezeCount");
     const relayCandidateVerified = usesRelayCandidate(secondPlayable);
+    const receiverLatencyAnalysis = analyzeReceiverLatency(samples);
     let videoContinuityFailure = null;
     if (requireStableVideo && !videoContinuityAnalysis.ok) {
       videoContinuityFailure = videoContinuityAnalysis.failures.join("; ");
@@ -2630,6 +2662,12 @@ async function main() {
       pair.localCandidateType === "relay" && pair.localRelayProtocol === expectedViewerRelayProtocol)) {
       videoContinuityFailure = [videoContinuityFailure,
         `selected viewer relay protocol was not ${expectedViewerRelayProtocol}`].filter(Boolean).join("; ");
+    }
+    if (process.env.VDONINJA_REQUIRE_AUDIO_ENERGY === "1" &&
+        !hasNonSilentReceivedAudio(receiverLatencyAnalysis, decodedAudioCapture)) {
+      videoContinuityFailure = [videoContinuityFailure,
+        "Non-silent received audio was not verified; Web Audio paths may require VDONINJA_CAPTURE_DECODED_AUDIO=1"
+      ].filter(Boolean).join("; ");
     }
     const newConcealedSamples =
       totalPcMetric(secondPlayable, "concealedSamples") -
@@ -2826,6 +2864,8 @@ async function main() {
       secondPlayable,
       samples,
       videoContinuityAnalysis,
+      receiverLatencyAnalysis,
+      receivedAudioEvidence: decodedAudioCapture ? "decoded-pcm" : "webrtc-stats",
       presentationCapture: presentationCapture
         ? {
             ...presentationCapture,
@@ -3044,7 +3084,7 @@ async function main() {
 }
 
 module.exports = { startPresentationCapture, stopPresentationCapture, collectViewerSnapshot,
-  startDecodedAudioCapture, stopDecodedAudioCapture };
+  startDecodedAudioCapture, stopDecodedAudioCapture, viewerParametersFromEnvironment };
 if (require.main === module) {
   main().catch((error) => {
     console.error(error.stack || String(error));

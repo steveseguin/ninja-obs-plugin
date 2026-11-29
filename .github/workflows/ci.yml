@@ -93,6 +93,7 @@ jobs:
           node --test tests/test-recorded-sequence.cjs
           node --test tests/test-capture-boundary.cjs tests/test-publish-encoder-mode.cjs
           node --test tests/test-viewer-stats.cjs tests/test-audio-sink-coverage.cjs tests/test-audio-capture-worklet.cjs tests/test-raw-audio-capture-worker.cjs
+          node --test tests/test-receiver-latency.cjs
           python3 tests/test-rtp-pcap.py
           python3 tests/test-rtp-timing-analysis.py
           python3 tests/test-receiver-timing-log.py
