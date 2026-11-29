@@ -29,9 +29,10 @@ function tracks(snapshot) {
 function describe(values) {
   const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
   if (!sorted.length) return null;
+  const middle = Math.floor(sorted.length / 2);
   return {
     count: sorted.length,
-    median: sorted[Math.floor((sorted.length - 1) * 0.5)],
+    median: sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2,
     p95: sorted[Math.ceil(sorted.length * 0.95) - 1],
     max: sorted[sorted.length - 1],
   };
@@ -74,7 +75,7 @@ function analyzeReceiverLatency(samples) {
   for (const kind of ['video', 'audio']) {
     const selected = intervals.filter((interval) => interval.kind === kind);
     const firstMinute = selected.filter((interval) => interval.toSeconds <= 60);
-    const lastMinute = selected.filter((interval) => interval.fromSeconds >= Math.max(60, durationSeconds - 60));
+    const lastMinute = selected.filter((interval) => durationSeconds >= 120 && interval.fromSeconds >= durationSeconds - 60);
     const firstBuffer = describe(firstMinute.map((interval) => interval.jitterBufferMs));
     const lastBuffer = describe(lastMinute.map((interval) => interval.jitterBufferMs));
     summary[kind] = {

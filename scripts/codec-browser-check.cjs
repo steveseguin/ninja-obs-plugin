@@ -164,12 +164,13 @@ async function checkCodecBrowsers(stream, options, directory, sender) {
         if (before.playback && after.playback && after.playback.total > before.playback.total) {
           metrics.playbackTotal = after.playback.total-before.playback.total;
           metrics.playbackDropped = after.playback.dropped-before.playback.dropped;
+          metrics.playbackDisplayed = metrics.playbackTotal-metrics.playbackDropped;
         }
         if (display) metrics.animationFps = display.animationFps;
         result.phases.push({phase, metrics, before, after, obsBefore, obsAfter});
         if (name === 'chrome' && options.headed) {
           assert(!display.hidden && before.visibility === 'visible' && after.visibility === 'visible', 'Chrome was backgrounded');
-          assert(metrics.playbackTotal > 0, 'Chrome playback counters did not advance');
+          assert(metrics.playbackDropped >= 0 && metrics.playbackDisplayed > 0, 'Chrome displayed no verified frames');
         }
         assert.equal(codec?.mimeType.toLowerCase(), mime);
         if (options.ice) {

@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const { collectSnapshot } = require('../scripts/browserstack-vdoninja-viewer-check.cjs');
-const { collectViewerSnapshot, viewerParametersFromEnvironment } = require('../scripts/obs-websocket-vdoninja-publish-check.cjs');
+const { collectViewerSnapshot, viewerParametersFromEnvironment, fixedViewerBufferMs } = require('../scripts/obs-websocket-vdoninja-publish-check.cjs');
 async function snapshot(pair) {
   const stats = new Map([
     ['transport', { id:'transport', type:'transport', selectedCandidatePairId:'pair' }],
@@ -77,5 +77,37 @@ test('reproduces reported viewer parameters and allows a deliberate buffer overr
 test('invalid buffer values cannot silently measure the browser default', () => {
   for (const value of ['NaN','Infinity','-1','']) {
     assert.throws(() => viewerParametersFromEnvironment({VDONINJA_VIEW_BUFFER_MS:value}));
+  }
+});
+
+test('fixed timing probes use the effective URL buffer, including a zero override', () => {
+  const env = { VDONINJA_FIXED_VIEW_BUFFER: '1', VDONINJA_VIEW_PARAMS: 'buffer=300' };
+  assert.equal(fixedViewerBufferMs(viewerParametersFromEnvironment(env), env), 300);
+  env.VDONINJA_VIEW_BUFFER_MS = '0';
+  assert.equal(fixedViewerBufferMs(viewerParametersFromEnvironment(env), env), 0);
+  const symbolic = new URLSearchParams('buffer=auto');
+  assert.equal(fixedViewerBufferMs(symbolic, {}), null);
+  assert.throws(() => fixedViewerBufferMs(symbolic, env), /nonnegative number/);
+});
+
+test('the remote viewer records whether attached audio can play through the video element', async () => {
+  const track = { enabled: true, muted: false, readyState: 'live' };
+  const video = {
+    muted: false, volume: 1, srcObject: { getAudioTracks: () => [track] },
+    getBoundingClientRect: () => ({width: 640, height: 360}),
+  };
+  const page = { evaluate: fn => vm.runInNewContext(`(${fn.toString()})()`, {
+    URL, location: { href: 'http://localhost/' }, document: { querySelectorAll: () => [video] },
+    navigator: { userAgent: 'test' }, window: {},
+  }) };
+  assert.equal((await collectSnapshot(page)).videos[0].playableAudio, true);
+  for (const [object, key, value] of [
+    [video, 'muted', true], [video, 'volume', 0], [track, 'enabled', false],
+    [track, 'muted', true], [track, 'readyState', 'ended'],
+  ]) {
+    const previous = object[key];
+    object[key] = value;
+    assert.equal((await collectSnapshot(page)).videos[0].playableAudio, false, key);
+    object[key] = previous;
   }
 });

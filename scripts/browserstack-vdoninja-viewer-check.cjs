@@ -261,7 +261,7 @@ function audioPlaybackMatches(samples, playAudio) {
   return samples.length > 0 && samples.every((sample) => {
     const playing = sample.videos.filter((video) => video.videoTracks > 0 && video.videoWidth > 0);
     return playing.length === 1 && !playing[0].paused &&
-      (playAudio ? playing[0].audioTracks > 0 : playing[0].audioTracks === 0);
+      (playAudio ? playing[0].playableAudio : playing[0].audioTracks === 0);
   });
 }
 
@@ -808,6 +808,7 @@ async function collectSnapshot(page) {
       (video, index) => {
         const stream = video.srcObject;
         const bounds = video.getBoundingClientRect();
+        const audioTracks = stream?.getAudioTracks?.() || [];
         return {
           index,
           currentTime: video.currentTime,
@@ -817,10 +818,10 @@ async function collectSnapshot(page) {
           videoHeight: video.videoHeight,
           renderedWidth: bounds.width,
           renderedHeight: bounds.height,
-          audioTracks:
-            stream && stream.getAudioTracks
-              ? stream.getAudioTracks().length
-              : 0,
+          audioTracks: audioTracks.length,
+          playableAudio: !video.muted && video.volume > 0 && audioTracks.some(
+            (track) => track.enabled && !track.muted && track.readyState === "live",
+          ),
           videoTracks:
             stream && stream.getVideoTracks
               ? stream.getVideoTracks().length

@@ -4,13 +4,16 @@ const { analyzeReceiverLatency, meanDeltaMs, hasNonSilentReceivedAudio } = requi
 const { parsePhases, audioPlaybackMatches } = require('../scripts/browserstack-vdoninja-viewer-check.cjs');
 
 test('audio comparisons reject failed toggles, missing playback and mid-phase restoration', () => {
-  const snapshot = audioTracks => ({videos:[{videoTracks:1,videoWidth:1920,audioTracks,paused:false}]});
+  const snapshot = audioTracks => ({videos:[{videoTracks:1,videoWidth:1920,audioTracks,playableAudio:audioTracks > 0,paused:false}]});
   assert.equal(audioPlaybackMatches([snapshot(1), snapshot(1)], true), true);
   assert.equal(audioPlaybackMatches([snapshot(0), snapshot(0)], false), true);
   assert.equal(audioPlaybackMatches([snapshot(0), snapshot(1)], false), false);
   assert.equal(audioPlaybackMatches([snapshot(0)], true), false);
   assert.equal(audioPlaybackMatches([], false), false);
   assert.equal(audioPlaybackMatches([{videos:[]}], false), false);
+  const muted = snapshot(1); muted.videos[0].playableAudio = false;
+  assert.equal(audioPlaybackMatches([muted], true), false);
+  assert.equal(audioPlaybackMatches([muted], false), false);
   const paused = snapshot(0); paused.videos[0].paused = true;
   assert.equal(audioPlaybackMatches([paused], false), false);
   assert.equal(audioPlaybackMatches([], undefined), true);
@@ -62,6 +65,17 @@ test('first and last minute reveal buffer growth', () => {
   const result = analyzeReceiverLatency([sample(0,0,0),sample(60000,60,0.6),
     sample(120000,120,6.6), sample(180000,180,13.8)]);
   assert.ok(Math.abs(result.summary.video.bufferGrowthMs - 110) < 1e-8);
+});
+
+test('even interval counts use the midpoint of both central delays', () => {
+  const result = analyzeReceiverLatency([sample(0, 0, 0), sample(1000, 1, 0.01), sample(2000, 2, 0.04)]);
+  assert.equal(result.summary.video.jitterBufferMs.median, 20);
+});
+
+test('a partial second minute cannot establish final-minute growth', () => {
+  const result = analyzeReceiverLatency([sample(0, 0, 0), sample(60000, 60, 6), sample(61000, 61, 7)]);
+  assert.equal(result.summary.video.lastMinuteBufferMs, null);
+  assert.equal(result.summary.video.bufferGrowthMs, null);
 });
 
 test('short runs cannot claim a distinct final minute comparison', () => {

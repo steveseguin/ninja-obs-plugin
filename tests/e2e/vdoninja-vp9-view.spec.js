@@ -1,15 +1,4 @@
-/**
- * VP9 native receiver end-to-end test.
- *
- * Publisher side: browser opened against VDO.Ninja with &codec=vp9 to force
- * VP9 codec negotiation. Viewer side: OBS plugin native receiver (already
- * running via the test harness). Assertions mirror vdoninja-view.spec.js but
- * focus on confirming VP9 bytes are actually flowing.
- *
- * This test requires the OBS plugin to be running and the stream ID configured
- * via the same VDO_STREAM_ID env var as the standard view test.
- */
-
+// Exercise VP9 publishing and decoding with separate browser contexts.
 const { test, expect } = require("@playwright/test");
 const { buildScenarioUrls } = require("./vdo-config");
 
@@ -38,64 +27,20 @@ function installPeerCollectorScript() {
   };
 }
 
-async function collectSnapshot(page) {
+async function decodedVp9Frames(page) {
   return page.evaluate(async () => {
-    const videos = Array.from(document.querySelectorAll("video")).map((v, index) => ({
-      index,
-      currentTime: v.currentTime,
-      videoWidth: v.videoWidth,
-      videoHeight: v.videoHeight,
-      audioTracks: v.srcObject ? v.srcObject.getAudioTracks().length : 0,
-      videoTracks: v.srcObject ? v.srcObject.getVideoTracks().length : 0,
-    }));
-
-    const pcStats = [];
-    if (Array.isArray(window.__pcList)) {
-      for (const pc of window.__pcList) {
-        try {
-          const stats = await pc.getStats();
-          let outboundVideoBytes = 0;
-          let outboundAudioBytes = 0;
-          let negotiatedVideoCodec = "";
-          stats.forEach((s) => {
-            if (s.type === "outbound-rtp" && !s.isRemote) {
-              if (s.kind === "video") outboundVideoBytes += s.bytesSent || 0;
-              if (s.kind === "audio") outboundAudioBytes += s.bytesSent || 0;
-            }
-            if (s.type === "codec" && s.mimeType) {
-              if (s.mimeType.toLowerCase().includes("vp9")) {
-                negotiatedVideoCodec = s.mimeType;
-              }
-            }
-          });
-          pcStats.push({ state: pc.connectionState, outboundVideoBytes, outboundAudioBytes, negotiatedVideoCodec });
-        } catch (error) {
-          pcStats.push({ error: String(error) });
+    let frames = 0;
+    for (const pc of window.__pcList) {
+      if (pc.connectionState !== "connected") continue;
+      const reports = await pc.getStats();
+      for (const stat of reports.values()) {
+        if (stat.type === "inbound-rtp" && stat.kind === "video" &&
+            reports.get(stat.codecId)?.mimeType.toLowerCase() === "video/vp9") {
+          frames += stat.framesDecoded || 0;
         }
       }
     }
-
-    return { videos, pcStats, timestamp: Date.now() };
-  });
-}
-
-function sumOutbound(snapshot) {
-  return snapshot.pcStats.reduce(
-    (acc, s) => acc + (s.outboundVideoBytes || 0) + (s.outboundAudioBytes || 0),
-    0
-  );
-}
-
-function negotiatedVP9(snapshot) {
-  return snapshot.pcStats.some(
-    (s) => s.negotiatedVideoCodec && s.negotiatedVideoCodec.toLowerCase().includes("vp9")
-  );
-}
-
-function playbackAdvanced(before, after) {
-  return after.videos.some((v2) => {
-    const v1 = before.videos.find((x) => x.index === v2.index);
-    return v1 && v2.currentTime > v1.currentTime + 0.4;
+    return frames;
   });
 }
 
@@ -104,15 +49,14 @@ async function nudgePage(page) {
   await page.mouse.click(Math.floor(viewport.width / 2), Math.floor(viewport.height / 2));
 }
 
-test("vdo.ninja VP9 publish -> plugin native receiver plays video", async ({ browser }) => {
+test("vdo.ninja browser viewer decodes live VP9 video", async ({ browser }) => {
   test.setTimeout(180000);
 
-  const { streamId, pushUrl: basePushUrl, viewUrl } = buildScenarioUrls();
-
-  // Force VP9 on the publisher side by appending &codec=vp9
-  const vp9PushUrl = basePushUrl.includes("?")
-    ? basePushUrl + "&codec=vp9"
-    : basePushUrl + "?codec=vp9";
+  const { pushUrl, viewUrl } = buildScenarioUrls();
+  const publisherUrl = new URL(pushUrl);
+  const viewerUrl = new URL(viewUrl);
+  publisherUrl.searchParams.set("codec", "vp9");
+  viewerUrl.searchParams.set("codec", "vp9");
 
   const publisherContext = await browser.newContext({ permissions: ["camera", "microphone"] });
   const viewerContext = await browser.newContext();
@@ -120,10 +64,9 @@ test("vdo.ninja VP9 publish -> plugin native receiver plays video", async ({ bro
   const publisher = await publisherContext.newPage();
   const viewer = await viewerContext.newPage();
 
-  await publisher.addInitScript(installPeerCollectorScript());
   await viewer.addInitScript(installPeerCollectorScript());
 
-  await publisher.goto(vp9PushUrl, { waitUntil: "domcontentloaded", timeout: 60000 });
+  await publisher.goto(publisherUrl.href, { waitUntil: "domcontentloaded", timeout: 60000 });
   await publisher.waitForTimeout(12000);
 
   // Dismiss camera-share prompt if shown
@@ -134,45 +77,11 @@ test("vdo.ninja VP9 publish -> plugin native receiver plays video", async ({ bro
   await nudgePage(publisher);
   await publisher.waitForTimeout(7000);
 
-  // Open a browser viewer to confirm the VP9 stream is live (OBS plugin is the
-  // primary receiver; this verifies the publisher is actually sending VP9).
-  await viewer.goto(viewUrl, { waitUntil: "domcontentloaded", timeout: 60000 });
+  await viewer.goto(viewerUrl.href, { waitUntil: "domcontentloaded", timeout: 60000 });
   await nudgePage(viewer);
-
-  // Wait for outbound video bytes on the publisher
-  await expect
-    .poll(
-      async () => {
-        const snapshot = await collectSnapshot(publisher);
-        return sumOutbound(snapshot) > 5000;
-      },
-      { timeout: 60000, intervals: [1000, 2000, 3000] }
-    )
-    .toBeTruthy();
-
-  const firstPublisherSample = await collectSnapshot(publisher);
-  await viewer.waitForTimeout(7000);
-  const secondPublisherSample = await collectSnapshot(publisher);
-  const viewerSample = await collectSnapshot(viewer);
-
-  // Publisher is sending VP9 bytes
-  expect(sumOutbound(secondPublisherSample)).toBeGreaterThan(5000);
-
-  // VP9 codec was negotiated on the publisher side (best-effort; not all
-  // VDO.Ninja versions expose codec stats the same way)
-  if (negotiatedVP9(secondPublisherSample)) {
-    console.log("VP9 codec confirmed via publisher getStats()");
-  } else {
-    console.log("VP9 codec stats not directly visible; relying on &codec=vp9 URL parameter");
-  }
-
-  // Viewer browser receives the stream (confirms the VP9 stream is accessible)
-  expect(
-    viewerSample.videos.some((v) => v.videoTracks > 0 || v.audioTracks > 0)
-  ).toBeTruthy();
-
-  // Publisher kept sending over the observation window
-  expect(sumOutbound(secondPublisherSample)).toBeGreaterThan(sumOutbound(firstPublisherSample));
+  await expect.poll(() => decodedVp9Frames(viewer), { timeout: 60000 }).toBeGreaterThan(0);
+  const initialFrames = await decodedVp9Frames(viewer);
+  await expect.poll(() => decodedVp9Frames(viewer), { timeout: 15000 }).toBeGreaterThan(initialFrames + 10);
 
   await viewerContext.close();
   await publisherContext.close();

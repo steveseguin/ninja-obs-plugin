@@ -23,16 +23,26 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function parseBufferMs(raw, name) {
+  const value = Number(raw);
+  if (!raw.trim() || !Number.isFinite(value) || value < 0) {
+    throw new Error(`${name} must be a nonnegative number`);
+  }
+  return value;
+}
+
 function viewerParametersFromEnvironment(env = process.env) {
   const params = new URLSearchParams(env.VDONINJA_VIEW_PARAMS || "");
   if (env.VDONINJA_VIEW_BUFFER_MS !== undefined) {
-    const buffer = Number(env.VDONINJA_VIEW_BUFFER_MS);
-    if (!Number.isFinite(buffer) || buffer < 0 || env.VDONINJA_VIEW_BUFFER_MS.trim() === "") {
-      throw new Error("VDONINJA_VIEW_BUFFER_MS must be a nonnegative number");
-    }
+    const buffer = parseBufferMs(env.VDONINJA_VIEW_BUFFER_MS, "VDONINJA_VIEW_BUFFER_MS");
     params.set("buffer", String(buffer));
   }
   return params;
+}
+
+function fixedViewerBufferMs(params, env = process.env) {
+  if (env.VDONINJA_FIXED_VIEW_BUFFER !== "1") return null;
+  return parseBufferMs(params.get("buffer") ?? "0", "Fixed viewer buffer");
 }
 
 function createToneWav(sampleRate, toneHz, durationSeconds, amplitude = 0.08) {
@@ -1432,10 +1442,6 @@ async function main() {
         (obsBrowserScreenshotFormat === "png" ? 100000 : 20000),
     ),
   );
-  const viewBufferMs = Math.max(
-    0,
-    Number(process.env.VDONINJA_VIEW_BUFFER_MS || 0),
-  );
   const videoProtectionMode = Math.max(
     0,
     Math.min(3, Number(process.env.VDONINJA_VIDEO_PROTECTION_MODE || 0)),
@@ -1479,6 +1485,10 @@ async function main() {
   const forceTurn = process.env.VDONINJA_FORCE_TURN === "1";
   const requireRelayCandidate =
     process.env.VDONINJA_REQUIRE_RELAY_CANDIDATE === "1" || forceTurn;
+  const requireAudioEnergy = process.env.VDONINJA_REQUIRE_AUDIO_ENERGY === "1";
+  if (skipChromiumViewer && requireAudioEnergy) {
+    throw new Error("VDONINJA_REQUIRE_AUDIO_ENERGY requires the local browser viewer");
+  }
   if (skipChromiumViewer && !useObsBrowserViewer) {
     throw new Error(
       "VDONINJA_SKIP_CHROMIUM_VIEWER requires VDONINJA_OBS_BROWSER_VIEWER=1",
@@ -1553,6 +1563,7 @@ async function main() {
     throw new Error("Expected viewer relay protocol must be udp, tcp or tls");
   }
   const viewParams = viewerParametersFromEnvironment();
+  const fixedBufferMs = fixedViewerBufferMs(viewParams);
   if (process.env.VDONINJA_VIEW_TURN) viewParams.set("turn", process.env.VDONINJA_VIEW_TURN);
   viewParams.set("view", streamId);
   if (roomId) {
@@ -2365,7 +2376,7 @@ async function main() {
       if (!viewerIceServers) throw new Error("Timing isolation requires explicit private viewer ICE servers");
       const { installProbes } = require("../tests/tools/rtc-timing-probes.cjs");
       await installProbes(context, viewerIceServers,
-        process.env.VDONINJA_FIXED_VIEW_BUFFER === "1" ? viewBufferMs : null,
+        fixedBufferMs,
         { preserveIceConfiguration:preserveViewerIceConfiguration, traceBufferWrites:process.env.VDONINJA_TRACE_BUFFER_WRITES === "1", captureEncodedFrames:process.env.VDONINJA_CAPTURE_ENCODED_FRAMES !== "0" });
     }
 
@@ -2663,7 +2674,7 @@ async function main() {
       videoContinuityFailure = [videoContinuityFailure,
         `selected viewer relay protocol was not ${expectedViewerRelayProtocol}`].filter(Boolean).join("; ");
     }
-    if (process.env.VDONINJA_REQUIRE_AUDIO_ENERGY === "1" &&
+    if (requireAudioEnergy &&
         !hasNonSilentReceivedAudio(receiverLatencyAnalysis, decodedAudioCapture)) {
       videoContinuityFailure = [videoContinuityFailure,
         "Non-silent received audio was not verified; Web Audio paths may require VDONINJA_CAPTURE_DECODED_AUDIO=1"
@@ -3084,7 +3095,7 @@ async function main() {
 }
 
 module.exports = { startPresentationCapture, stopPresentationCapture, collectViewerSnapshot,
-  startDecodedAudioCapture, stopDecodedAudioCapture, viewerParametersFromEnvironment };
+  startDecodedAudioCapture, stopDecodedAudioCapture, viewerParametersFromEnvironment, fixedViewerBufferMs };
 if (require.main === module) {
   main().catch((error) => {
     console.error(error.stack || String(error));
