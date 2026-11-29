@@ -13,12 +13,17 @@ protected:
 		guest_stub::failService = guest_stub::failOutput = guest_stub::failVideo = guest_stub::failAudio =
 		    guest_stub::failStart = false;
 		guest_stub::forceStops = 0;
+		guest_stub::source = {};
+		guest_stub::failViewAdd = false;
 	}
 	void TearDown() override
 	{
 		EXPECT_EQ(guest_stub::outputs, 0);
 		EXPECT_EQ(guest_stub::services, 0);
 		EXPECT_EQ(guest_stub::encoders, 0);
+		EXPECT_EQ(guest_stub::views, 0);
+		EXPECT_EQ(guest_stub::source.refs, 1);
+		EXPECT_EQ(guest_stub::source.activeRefs, 0);
 	}
 };
 
@@ -30,6 +35,7 @@ TEST_F(GuestReturnTest, UsesSelectedMixerInSlotZeroAndDedicatedEncoders)
 		ASSERT_TRUE(publisher.start(settings));
 		auto *output = publisher.output();
 		ASSERT_NE(output, nullptr);
+		EXPECT_EQ(output->video->media, obs_get_video());
 		EXPECT_EQ(output->audio->mixer, static_cast<size_t>(track - 1));
 		EXPECT_EQ(output->audioSlot, 0u);
 		EXPECT_EQ(output->audio->id, "ffmpeg_opus");
@@ -41,6 +47,57 @@ TEST_F(GuestReturnTest, UsesSelectedMixerInSlotZeroAndDedicatedEncoders)
 		EXPECT_EQ(guest_stub::encoders, 2);
 		publisher.stop();
 	}
+}
+
+TEST_F(GuestReturnTest, PinsVideoToSelectedSourceOrSceneAndKeepsAudioMixerIndependent)
+{
+	GuestReturnOutput publisher;
+	settings.videoSourceUuid = guest_stub::sourceUuid;
+	settings.audioTrack = 5;
+	for (const auto type : {OBS_SOURCE_TYPE_INPUT, OBS_SOURCE_TYPE_SCENE}) {
+		guest_stub::source.type = type;
+		ASSERT_TRUE(publisher.start(settings));
+		auto *media = publisher.output()->video->media;
+		ASSERT_NE(media, obs_get_video());
+		ASSERT_NE(media->scene, nullptr);
+		const auto &item = media->scene->item;
+		EXPECT_EQ(item.child, &guest_stub::source);
+		EXPECT_EQ(guest_stub::source.activeRefs, 1);
+		EXPECT_EQ(item.boundsType, OBS_BOUNDS_SCALE_INNER);
+		EXPECT_EQ(item.alignment, OBS_ALIGN_CENTER);
+		EXPECT_EQ(item.bounds.x, 1920.0f);
+		EXPECT_EQ(item.bounds.y, 1080.0f);
+		EXPECT_EQ(publisher.output()->audio->mixer, 4u);
+		publisher.stop();
+		EXPECT_EQ(guest_stub::source.refs, 1);
+		EXPECT_EQ(guest_stub::source.activeRefs, 0);
+	}
+}
+
+TEST_F(GuestReturnTest, MissingOrIneligibleSourceNeverPublishesProgram)
+{
+	GuestReturnOutput publisher;
+	const auto rejected = [&] {
+		EXPECT_FALSE(publisher.start(settings));
+		EXPECT_EQ(publisher.error(), "GuestReturn.SourceUnavailable");
+		EXPECT_EQ(publisher.output(), nullptr);
+	};
+	settings.videoSourceUuid = "invalid";
+	rejected();
+	settings.videoSourceUuid = std::string(36, '0');
+	rejected();
+	settings.videoSourceUuid = guest_stub::sourceUuid;
+	guest_stub::source.removed = true;
+	rejected();
+	guest_stub::source.removed = false;
+	guest_stub::source.flags = 0;
+	rejected();
+	guest_stub::source.flags = OBS_SOURCE_VIDEO;
+	guest_stub::source.type = OBS_SOURCE_TYPE_FILTER;
+	rejected();
+	guest_stub::source.type = OBS_SOURCE_TYPE_INPUT;
+	guest_stub::source.privateSource = true;
+	rejected();
 }
 
 TEST_F(GuestReturnTest, DownscalesOnlyDedicatedReturnAndDividesFrameRate)
@@ -92,8 +149,9 @@ TEST_F(GuestReturnTest, DoesNotReplaceRunningOutputOrIdentity)
 
 TEST_F(GuestReturnTest, FreesResourcesAtEverySynchronousFailure)
 {
+	settings.videoSourceUuid = guest_stub::sourceUuid;
 	for (bool *failure : {&guest_stub::failService, &guest_stub::failOutput, &guest_stub::failVideo,
-	                      &guest_stub::failAudio, &guest_stub::failStart}) {
+	                      &guest_stub::failAudio, &guest_stub::failStart, &guest_stub::failViewAdd}) {
 		*failure = true;
 		GuestReturnOutput publisher;
 		EXPECT_FALSE(publisher.start(settings));
@@ -101,6 +159,8 @@ TEST_F(GuestReturnTest, FreesResourcesAtEverySynchronousFailure)
 		EXPECT_FALSE(publisher.error().empty());
 		EXPECT_EQ(publisher.output(), nullptr);
 		EXPECT_EQ(guest_stub::outputs + guest_stub::services + guest_stub::encoders, 0);
+		EXPECT_EQ(guest_stub::views, 0);
+		EXPECT_EQ(guest_stub::source.refs, 1);
 		*failure = false;
 	}
 }

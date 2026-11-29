@@ -60,7 +60,7 @@ Viewer link pattern:
 
 ## Guest return alongside a public stream
 
-Use **Tools -> VDO.Ninja Studio -> Guest Return** to send the full OBS program to one guest while OBS streams to YouTube or another normal destination.
+Use **Tools -> VDO.Ninja Studio -> Guest Return** to send video to a guest while OBS streams to YouTube or another destination. Under **Video source**, leave **OBS Program** selected to follow program cuts, or choose a camera, screen capture, or scene to keep that picture on the return. An individual source is centered and fitted to the canvas. **Return audio track** controls the sound independently.
 
 1. Add the guest as a VDO.Ninja Source and include it in the program scene.
 2. In **Advanced Audio Properties**, put the host, guest, music, and clips on track 1 for the public broadcast. Put the host, music, and clips on track 2, leaving the guest unchecked on track 2.
@@ -70,7 +70,7 @@ Use **Tools -> VDO.Ninja Studio -> Guest Return** to send the full OBS program t
 
 The selected return track is a manual mix-minus: it excludes whichever sources you uncheck on that track. It does not automatically detect guests or create separate mixes for multiple guests. Settings are saved per OBS profile. Changing profiles or scene collections stops the return; start it again when ready. Hiding the dock keeps it running. Guest Return has its own **Advanced connection settings** for signaling, salt, custom STUN/TURN, and Force TURN; it does not inherit OBS's main streaming service settings. Leave these blank for defaults. Force TURN requires a TURN server entry. Copied links include custom signaling and salt, but do not include relay credentials.
 
-The dock's original **Go Live** and **Stop** buttons still control OBS's main stream. Use the buttons inside **Guest Return** for the independent return.
+The dock's original **Go Live** and **Stop** buttons still control OBS's main stream. Use the buttons inside **Guest Return** for the independent return. Stop the return before choosing a different video source. Renaming a selected source preserves the selection. Deleting it stops the return and prompts you to choose another source.
 
 ### Return the OBS program to a group room
 

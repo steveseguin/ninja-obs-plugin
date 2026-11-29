@@ -30,12 +30,42 @@ struct signal_handler_t {
 	signal_callback_t callback = nullptr;
 	void *data = nullptr;
 };
+enum obs_source_type { OBS_SOURCE_TYPE_INPUT, OBS_SOURCE_TYPE_SCENE, OBS_SOURCE_TYPE_FILTER };
+constexpr uint32_t OBS_SOURCE_VIDEO = 1;
+constexpr int OBS_ALIGN_CENTER = 0;
+constexpr int OBS_BOUNDS_SCALE_INNER = 2;
+struct vec2 {
+	float x, y;
+};
+struct obs_source_t {
+	obs_source_type type = OBS_SOURCE_TYPE_INPUT;
+	bool removed = false;
+	bool privateSource = false;
+	uint32_t flags = OBS_SOURCE_VIDEO;
+	int refs = 1;
+	int activeRefs = 0;
+};
+struct obs_sceneitem_t {
+	obs_source_t *child = nullptr;
+	int boundsType = -1, alignment = -1;
+	vec2 bounds{};
+};
+struct obs_scene_t : obs_source_t {
+	obs_sceneitem_t item;
+};
+struct video_t {
+	obs_scene_t *scene = nullptr;
+};
+struct obs_view_t {
+	video_t video;
+};
 struct obs_encoder_t {
 	std::string id;
 	obs_data_t settings;
 	size_t mixer = 0;
 	int refs = 1;
 	uint32_t width = 0, height = 0, divisor = 1;
+	video_t *media = nullptr;
 };
 struct obs_service_t {
 	obs_data_t settings;
@@ -53,6 +83,12 @@ namespace guest_stub
 {
 inline int outputs = 0, services = 0, encoders = 0, forceStops = 0;
 inline bool failService = false, failOutput = false, failVideo = false, failAudio = false, failStart = false;
+inline bool failViewAdd = false;
+inline int views = 0;
+inline obs_source_t source;
+inline obs_scene_t scene;
+inline video_t program;
+inline const std::string sourceUuid = "1aac51e2-a4e8-4eb0-aa70-634ab2440ca6";
 inline std::vector<std::string> types = {"obs_x264", "ffmpeg_opus", "obs_nvenc_h264_tex", "hevc"};
 } // namespace guest_stub
 
@@ -149,15 +185,116 @@ inline void obs_encoder_release(obs_encoder_t *e)
 		delete e;
 	}
 }
-inline void *obs_get_video()
+inline obs_source_t *obs_get_source_by_uuid(const char *uuid)
 {
-	return nullptr;
+	if (guest_stub::sourceUuid != uuid)
+		return nullptr;
+	++guest_stub::source.refs;
+	return &guest_stub::source;
+}
+inline bool obs_obj_is_private(obs_source_t *source)
+{
+	return source->privateSource;
+}
+inline bool obs_source_removed(obs_source_t *source)
+{
+	return source->removed;
+}
+inline uint32_t obs_source_get_output_flags(obs_source_t *source)
+{
+	return source->flags;
+}
+inline obs_source_type obs_source_get_type(obs_source_t *source)
+{
+	return source->type;
+}
+inline void obs_source_release(obs_source_t *source)
+{
+	if (source)
+		--source->refs;
+}
+inline void obs_source_inc_active(obs_source_t *source)
+{
+	++source->activeRefs;
+}
+inline void obs_source_dec_active(obs_source_t *source)
+{
+	--source->activeRefs;
+}
+inline obs_scene_t *obs_scene_create_private(const char *)
+{
+	auto &scene = guest_stub::scene;
+	scene = {};
+	return &scene;
+}
+inline obs_source_t *obs_scene_get_source(obs_scene_t *scene)
+{
+	return scene;
+}
+inline obs_sceneitem_t *obs_scene_add(obs_scene_t *scene, obs_source_t *source)
+{
+	scene->item.child = source;
+	++source->refs;
+	return &scene->item;
+}
+inline void obs_scene_release(obs_scene_t *scene)
+{
+	if (scene && --scene->refs == 0)
+		obs_source_release(scene->item.child);
+}
+inline uint32_t obs_source_get_width(obs_source_t *)
+{
+	return 1920;
+}
+inline uint32_t obs_source_get_height(obs_source_t *)
+{
+	return 1080;
+}
+inline void obs_sceneitem_set_bounds_type(obs_sceneitem_t *item, int type)
+{
+	item->boundsType = type;
+}
+inline void obs_sceneitem_set_bounds_alignment(obs_sceneitem_t *item, int alignment)
+{
+	item->alignment = alignment;
+}
+inline void obs_sceneitem_set_bounds(obs_sceneitem_t *item, const vec2 *bounds)
+{
+	item->bounds = *bounds;
+}
+inline obs_view_t *obs_view_create()
+{
+	++guest_stub::views;
+	return new obs_view_t;
+}
+inline void obs_view_set_source(obs_view_t *view, uint32_t, obs_source_t *source)
+{
+	view->video.scene = static_cast<obs_scene_t *>(source);
+	++source->refs;
+}
+inline video_t *obs_view_add(obs_view_t *view)
+{
+	return guest_stub::failViewAdd ? nullptr : &view->video;
+}
+inline void obs_view_remove(obs_view_t *) {}
+inline void obs_view_destroy(obs_view_t *view)
+{
+	obs_scene_release(view->video.scene);
+	--guest_stub::views;
+	delete view;
+}
+inline video_t *obs_get_video()
+{
+	return &guest_stub::program;
 }
 inline void *obs_get_audio()
 {
 	return nullptr;
 }
-inline void obs_encoder_set_video(obs_encoder_t *, void *) {}
+inline void obs_encoder_set_video(obs_encoder_t *encoder, video_t *media)
+{
+	encoder->media = media;
+}
 struct obs_video_info {
 	uint32_t output_width = 1920, output_height = 1080;
 };

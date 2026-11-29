@@ -10,7 +10,9 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMultiMap>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QSpinBox>
 #include <QTimer>
 #include <QUuid>
@@ -22,6 +24,42 @@
 
 namespace vdoninja
 {
+
+class ReturnVideoSourcePicker : public QComboBox
+{
+public:
+	using QComboBox::QComboBox;
+
+	void reload(const QString &selectedUuid)
+	{
+		QMultiMap<QString, QString> choices;
+		obs_enum_all_sources(
+		    [](void *context, obs_source_t *source) {
+			    if (isGuestReturnVideoSource(source))
+				    static_cast<decltype(choices) *>(context)->insert(QString::fromUtf8(obs_source_get_name(source)),
+				                                                      QString::fromUtf8(obs_source_get_uuid(source)));
+			    return true;
+		    },
+		    &choices);
+		const QSignalBlocker block(this);
+		clear();
+		addItem(obs_module_text("GuestReturn.Program"), QString());
+		for (auto it = choices.cbegin(); it != choices.cend(); ++it)
+			addItem(it.key(), it.value());
+		int index = findData(selectedUuid);
+		if (index < 0) {
+			addItem(obs_module_text("GuestReturn.MissingSource"), selectedUuid);
+			index = count() - 1;
+		}
+		setCurrentIndex(index);
+	}
+
+	void showPopup() override
+	{
+		reload(currentData().toString());
+		QComboBox::showPopup();
+	}
+};
 
 GuestReturnWidget::GuestReturnWidget(QWidget *parent) : QGroupBox(obs_module_text("GuestReturn.Title"), parent)
 {
@@ -42,6 +80,10 @@ GuestReturnWidget::GuestReturnWidget(QWidget *parent) : QGroupBox(obs_module_tex
 	password_->setEchoMode(QLineEdit::PasswordEchoOnEdit);
 	room_ = new QLineEdit(settingsPanel_);
 	room_->setObjectName("GuestReturnRoomID");
+	videoSource_ = new ReturnVideoSourcePicker(settingsPanel_);
+	videoSource_->setObjectName("GuestReturnVideoSource");
+	videoSource_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+	videoSource_->setMinimumContentsLength(12);
 	track_ = new QSpinBox(settingsPanel_);
 	track_->setObjectName("GuestReturnAudioTrack");
 	track_->setRange(1, 6);
@@ -79,6 +121,7 @@ GuestReturnWidget::GuestReturnWidget(QWidget *parent) : QGroupBox(obs_module_tex
 	form->addRow(obs_module_text("StreamID"), streamId_);
 	form->addRow(obs_module_text("Password"), password_);
 	form->addRow(obs_module_text("RoomID"), room_);
+	form->addRow(obs_module_text("GuestReturn.VideoSource"), videoSource_);
 	form->addRow(obs_module_text("GuestReturn.AudioTrack"), track_);
 	form->addRow(obs_module_text("GuestReturn.Encoder"), encoder_);
 	form->addRow(obs_module_text("GuestReturn.Bitrate"), bitrate_);
@@ -170,6 +213,10 @@ GuestReturnWidget::GuestReturnWidget(QWidget *parent) : QGroupBox(obs_module_tex
 		connect(spin, QOverload<int>::of(&QSpinBox::valueChanged), this, [this] { saveSettings(); });
 	connect(forceTurn_, &QCheckBox::toggled, this, [this] { saveSettings(); });
 	connect(encoder_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this] { saveSettings(); });
+	connect(videoSource_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this] {
+		saveSettings();
+		refresh();
+	});
 	for (auto *combo : {size_, frameRate_})
 		connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this] { saveSettings(); });
 	auto *timer = new QTimer(this);
@@ -184,6 +231,7 @@ GuestReturnSettings GuestReturnWidget::readSettings() const
 	                     room_->text().trimmed().toStdString(), salt_->text().trimmed().toStdString(),
 	                     signaling_->text().trimmed().toStdString()};
 	settings.audioTrack = track_->value();
+	settings.videoSourceUuid = videoSource_->currentData().toString().toStdString();
 	settings.videoBitrate = bitrate_->value();
 	settings.maxViewers = maxViewers_->value();
 	settings.customIceServers = iceServers_->text().trimmed().toStdString();
@@ -212,6 +260,7 @@ void GuestReturnWidget::loadSettings()
 		streamId_->setText("return" + QUuid::createUuid().toString(QUuid::Id128).left(12));
 	password_->setText(get("Password"));
 	room_->setText(get("RoomID"));
+	videoSource_->reload(get("VideoSourceUUID"));
 	signaling_->setText(get("SignalingServer"));
 	salt_->setText(get("Salt"));
 	iceServers_->setText(get("CustomICEServers"));
@@ -261,6 +310,7 @@ void GuestReturnWidget::saveSettings()
 	config_set_bool(config, "VDONinjaGuestReturn", "ForceTURN", settings.forceTurn);
 	config_set_int(config, "VDONinjaGuestReturn", "MaxViewers", settings.maxViewers);
 	config_set_string(config, "VDONinjaGuestReturn", "VideoEncoder", settings.videoEncoder.c_str());
+	config_set_string(config, "VDONinjaGuestReturn", "VideoSourceUUID", settings.videoSourceUuid.c_str());
 	config_set_int(config, "VDONinjaGuestReturn", "AudioTrack", settings.audioTrack);
 	config_set_int(config, "VDONinjaGuestReturn", "VideoBitrate", settings.videoBitrate);
 	config_set_int(config, "VDONinjaGuestReturn", "MaxHeight", settings.maxHeight);
@@ -276,16 +326,31 @@ void GuestReturnWidget::stop()
 
 void GuestReturnWidget::refresh()
 {
+	const auto uuid = videoSource_->currentData().toString().toStdString();
+	bool sourceAvailable = true;
+	if (!uuid.empty()) {
+		auto *source = getGuestReturnVideoSource(uuid);
+		sourceAvailable = source != nullptr;
+		const QString label =
+		    QString::fromUtf8(source ? obs_source_get_name(source) : obs_module_text("GuestReturn.MissingSource"));
+		obs_source_release(source);
+		if (videoSource_->currentText() != label)
+			videoSource_->setItemText(videoSource_->currentIndex(), label);
+		if (!sourceAvailable && publisher_.busy())
+			publisher_.stop();
+	}
 	const bool busy = publisher_.busy();
 	settingsPanel_->setEnabled(!busy);
 	advancedPanel_->setEnabled(!busy);
-	start_->setEnabled(!busy);
+	start_->setEnabled(!busy && sourceAvailable);
 	stop_->setEnabled(busy);
 	copy_->setEnabled(busy || !streamId_->text().trimmed().isEmpty());
 	const auto settings = busy ? publisher_.settings() : readSettings();
 	copyInvite_->setEnabled(!buildRoomGuestInviteUrl(settings.identity).empty());
 	const auto error = publisher_.error();
-	if (!error.empty()) {
+	if (!sourceAvailable) {
+		status_->setText(obs_module_text("GuestReturn.SourceUnavailable"));
+	} else if (!error.empty()) {
 		status_->setText(obs_module_text(error.c_str()));
 	} else if (busy) {
 		auto *vdo = static_cast<VDONinjaOutput *>(obs_obj_get_data(publisher_.output()));

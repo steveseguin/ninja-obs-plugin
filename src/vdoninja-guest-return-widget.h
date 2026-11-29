@@ -14,6 +14,8 @@ class QSpinBox;
 namespace vdoninja
 {
 
+class ReturnVideoSourcePicker;
+
 class GuestReturnWidget : public QGroupBox
 {
 public:
@@ -36,6 +38,7 @@ private:
 	QCheckBox *forceTurn_;
 	QWidget *advancedPanel_;
 	QComboBox *encoder_;
+	ReturnVideoSourcePicker *videoSource_;
 	QComboBox *size_;
 	QComboBox *frameRate_;
 	QSpinBox *track_;

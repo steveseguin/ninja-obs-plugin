@@ -1,6 +1,6 @@
 # Independent guest return validation
 
-The Guest Return tab owns a separate `vdoninja_output`, service, H.264 encoder, and Opus encoder. It uses OBS's program video and binds the selected audio mixer to encoded slot zero. It never replaces OBS's main stream service or borrows its encoders. Remote control and automatic inbound-source creation remain disabled on this output.
+The Guest Return tab owns a separate `vdoninja_output`, service, H.264 encoder, and Opus encoder. Its video encoder takes OBS Program by default or a private view of the selected source or scene. Its audio encoder binds the selected OBS mixer to encoded slot zero. Remote control and automatic inbound-source creation remain disabled on this output.
 
 The return stops before profile or scene-collection changes and during dock shutdown. Hiding the dock does not stop it. A stop requested before signaling connects also completes libobs's stop sequence; otherwise releasing a connecting output can wait indefinitely.
 
@@ -12,6 +12,16 @@ The normal tests-only build includes `vdoninja-guest-return-tests`. Its OBS stub
 cmake --build build-installer-release-tests --config Release --target vdoninja-tests
 ctest --test-dir build-installer-release-tests -C Release --output-on-failure
 ```
+
+## Source selection on Windows, 2026-11-29
+
+Portable OBS 32.2.2 loaded the locally built plugin. A Chrome VDO.Ninja viewer decoded the independent H.264 return at 1280×720 while OBS recorded program. The source, scene, and program checks passed with both x264 and NVIDIA NVENC.
+
+- Selecting a 256×256 red color source sent a centered red square with black sides. Viewer pixels and advancing frame counts confirmed the square stayed on screen across a blue-to-green program cut and a source rename.
+- Removing the source stopped Guest Return, displayed the unavailable-source message, and disabled Start until another selection was made. The main recording stayed active.
+- Selecting an off-program scene produced its yellow background at the viewer. Switching back to **OBS Program** showed green and followed the next cut to blue.
+- Restarting OBS restored the selected scene. Starting the return sent that scene while program was showing a different one.
+- A looping Media Source configured to close when inactive alternated between red and white at the viewer while off program. Its 700 Hz tone was absent from the program recording during this interval and measured −16 dBFS after cutting the clip onto program.
 
 ## Windows runtime check, 2026-10-18
 

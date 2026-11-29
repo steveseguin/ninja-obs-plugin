@@ -51,6 +51,65 @@ GuestReturnOutput::~GuestReturnOutput()
 	stop();
 }
 
+bool isGuestReturnVideoSource(obs_source_t *source)
+{
+	if (!source || obs_obj_is_private(source) || obs_source_removed(source) ||
+	    !(obs_source_get_output_flags(source) & OBS_SOURCE_VIDEO))
+		return false;
+	const auto type = obs_source_get_type(source);
+	return type == OBS_SOURCE_TYPE_INPUT || type == OBS_SOURCE_TYPE_SCENE;
+}
+
+obs_source_t *getGuestReturnVideoSource(const std::string &uuid)
+{
+	// libobs hashes a fixed-length UUID, including when a profile was edited by hand.
+	if (uuid.size() != 36)
+		return nullptr;
+	auto *source = obs_get_source_by_uuid(uuid.c_str());
+	if (isGuestReturnVideoSource(source))
+		return source;
+	obs_source_release(source);
+	return nullptr;
+}
+
+video_t *GuestReturnOutput::createSourceVideo(const std::string &uuid)
+{
+	auto *source = getGuestReturnVideoSource(uuid);
+	if (!source) {
+		error_ = "GuestReturn.SourceUnavailable";
+		return nullptr;
+	}
+	// Like Virtual Camera, fit the source inside a private scene. This also
+	// handles cameras that report their dimensions only after becoming visible.
+	auto *scene = obs_scene_create_private("VDO.Ninja Return Video");
+	auto *item = scene ? obs_scene_add(scene, source) : nullptr;
+	video_t *video = nullptr;
+	if (item) {
+		auto *sceneSource = obs_scene_get_source(scene);
+		const vec2 bounds = {static_cast<float>(obs_source_get_width(sceneSource)),
+		                     static_cast<float>(obs_source_get_height(sceneSource))};
+		obs_sceneitem_set_bounds_type(item, OBS_BOUNDS_SCALE_INNER);
+		obs_sceneitem_set_bounds_alignment(item, OBS_ALIGN_CENTER);
+		obs_sceneitem_set_bounds(item, &bounds);
+		view_ = obs_view_create();
+		if (view_) {
+			obs_view_set_source(view_, 0, sceneSource);
+			video = obs_view_add(view_);
+		}
+	}
+	obs_scene_release(scene); // The view owns its scene for the life of the output.
+	if (video) {
+		// An auxiliary view marks sources as showing. Media sources that stop
+		// when inactive also need an active reference while off program.
+		activeSource_ = source;
+		obs_source_inc_active(activeSource_);
+	} else {
+		obs_source_release(source);
+		error_ = "GuestReturn.ViewFailed";
+	}
+	return video;
+}
+
 bool GuestReturnOutput::start(const GuestReturnSettings &settings)
 {
 	if (busy())
@@ -85,6 +144,13 @@ bool GuestReturnOutput::start(const GuestReturnSettings &settings)
 		return false;
 	}
 	settings_ = settings;
+	auto *videoMedia = settings.videoSourceUuid.empty() ? obs_get_video() : createSourceVideo(settings.videoSourceUuid);
+	if (!videoMedia) {
+		if (error_.empty())
+			error_ = "GuestReturn.ViewFailed";
+		stop();
+		return false;
+	}
 	auto *data = obs_data_create();
 	writePublishIdentity(data, settings.identity);
 	obs_data_set_int(data, "max_viewers", settings.maxViewers);
@@ -118,7 +184,7 @@ bool GuestReturnOutput::start(const GuestReturnSettings &settings)
 	obs_data_release(audioSettings);
 	bool videoConfigured = video != nullptr;
 	if (video) {
-		obs_encoder_set_video(video, obs_get_video());
+		obs_encoder_set_video(video, videoMedia);
 		videoConfigured = obs_encoder_set_frame_rate_divisor(video, settings.frameRateDivisor);
 		if (settings.maxHeight) {
 			obs_video_info info = {};
@@ -168,6 +234,16 @@ void GuestReturnOutput::stop()
 	if (service_) {
 		obs_service_release(service_);
 		service_ = nullptr;
+	}
+	if (view_) {
+		obs_view_remove(view_);
+		obs_view_destroy(view_);
+		view_ = nullptr;
+	}
+	if (activeSource_) {
+		obs_source_dec_active(activeSource_);
+		obs_source_release(activeSource_);
+		activeSource_ = nullptr;
 	}
 	startAttempted_ = false;
 	stopped_ = true;

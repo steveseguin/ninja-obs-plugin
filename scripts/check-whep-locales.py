@@ -13,6 +13,11 @@ required = {
     "VDONinja.Dock.LinkCopied",
     "WhepToken",
     "GuestReturn.Intro",
+    "GuestReturn.VideoSource",
+    "GuestReturn.Program",
+    "GuestReturn.MissingSource",
+    "GuestReturn.SourceUnavailable",
+    "GuestReturn.ViewFailed",
     "ServiceSetupHint",
     "UDPPorts.Summary",
 }
