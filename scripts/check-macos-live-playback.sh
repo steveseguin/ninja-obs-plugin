@@ -57,7 +57,8 @@ IFS=. read -r major minor patch <<< "${OBS_VERSION:?Specify the OBS runtime unde
 printf '[General]\nMacOSPermissionsDialogLastShown=100\nLastVersion=%d\n' \
   "$((major << 24 | minor << 16 | patch))" > "$config/global.ini"
 printf '[General]\nFirstRun=true\n[Basic]\nProfile=Playback\nProfileDir=Playback\n' > "$config/user.ini"
-cat > "$profile/basic.ini" <<'INI'
+case ${PLAYBACK_FPS:?Specify the target frame rate} in 15|30) ;; *) exit 1 ;; esac
+cat > "$profile/basic.ini" <<INI
 [General]
 Name=Playback
 [Output]
@@ -70,13 +71,14 @@ BaseCX=640
 BaseCY=360
 OutputCX=640
 OutputCY=360
-FPSType=0
-FPSCommon=30
+FPSType=2
+FPSNum=$PLAYBACK_FPS
+FPSDen=1
 INI
 
 # Keep the top row constant for pixel checks and the moving test pattern below it.
 colors=(18b428 be2d2d 2d46be b4a01e 28aab4 a52da0 202020 d2d2d2)
-pattern="testsrc2=size=640x360:rate=30,format=rgb24"
+pattern="testsrc2=size=640x360:rate=$PLAYBACK_FPS,format=rgb24"
 for i in "${!colors[@]}"; do
   pattern+=",drawbox=x=$((i*80)):y=0:w=80:h=100:color=0x${colors[$i]}:t=fill"
 done

@@ -194,6 +194,16 @@ Loading module: obs-vdoninja
 
 The **macOS live OBS playback** workflow installs the package on a clean Apple-silicon runner, launches the official OBS app, and publishes synthetic video and audio to a temporary stream. Visible Chrome must decode H.264 and a non-silent Opus signal, match the reference colors, and recover after reloading. The job logs OBS render misses, decoded frames, Chrome display drops, and browser animation cadence separately. Run it manually against the release, or supply a successful main packaging run ID to test its signed installer before release.
 
+## November 29, 2026 installer and playback checks
+
+Installing v1.1.87 before the first OBS launch left the user's `obs-studio` directory owned by root. The ordinary user could not create `basic/profiles`. The corrected installer passed fresh installation, repair of the old permissions, and reinstallation over an existing profile. The checks verified profile writes, retained settings, directory permissions, and the installed bundle signature. [Signed package build and tests](https://github.com/steveseguin/ninja-obs-plugin/actions/runs/46309013905)
+
+With the corrected installer, OBS 33.0.3 published H.264 and Opus to Chrome 158 on the same Apple-silicon runner. The viewer decoded 29.8 fps before and after reload with zero encoder skips. Stock OBS running just the test scene on that virtual machine had already missed 132 render frames over eight seconds before the plugin was loaded. This run verifies interoperability. Physical Mac display smoothness requires a hardware test. [OBS and Chrome measurements](https://github.com/steveseguin/ninja-obs-plugin/actions/runs/46310612794)
+
+The 30 fps stress check also recorded a failed interval with 18.9 decoded fps on a separate runner. Select 30 fps to repeat that workload. The default 15 fps call uses the same color, audio, reload and relative frame-rate checks. [30 fps stress result](https://github.com/steveseguin/ninja-obs-plugin/actions/runs/46311450773)
+
+The packaged module loaded against the official OBS 32.2.0 frameworks. In live startup attempts, stock OBS 32.2.0 on macOS 15 and 26, and stock OBS 32.2.2 on macOS 26, exited with third-party plugins disabled before the browser check could run. Live 32.2.x playback on these Mac runners remains unverified. [OBS 32.2.0 on macOS 15](https://github.com/steveseguin/ninja-obs-plugin/actions/runs/46310385899) · [OBS 32.2.0 on macOS 26](https://github.com/steveseguin/ninja-obs-plugin/actions/runs/46311434863) · [OBS 32.2.2 on macOS 26](https://github.com/steveseguin/ninja-obs-plugin/actions/runs/46310388170)
+
 ## September 5, 2026 local package cycle
 
 The command-line package installer was exercised on macOS 26.4.1 with OBS

@@ -18,6 +18,13 @@ on:
         options:
           - macos-26
           - macos-15
+      frame_rate:
+        description: Target fps (15 for interoperability, 30 for the renderer stress check)
+        type: choice
+        default: '15'
+        options:
+          - '15'
+          - '30'
       build_run:
         description: Optional successful main packaging run ID to test its signed installer before release
         type: string
@@ -36,6 +43,7 @@ jobs:
     timeout-minutes: 15
     env:
       OBS_VERSION: ${{ inputs.obs_version }}
+      PLAYBACK_FPS: ${{ inputs.frame_rate }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

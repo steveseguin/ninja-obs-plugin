@@ -91,6 +91,12 @@ browser-to-browser H.264 loopback also dropped display frames. These controls
 show that this workstation can drop display frames independently of the plugin.
 The observed percentages are specific to this setup.
 
+On the same Windows runtime, the released plugin saved `ffmpeg_opus` in a
+Simple Output profile when streaming started. The corrected build repaired that
+existing value to `opus` on activation. In a separate Advanced Output profile
+it selected `ffmpeg_opus`. Chrome received H.264 at 29.9–30.1 fps and non-silent
+Opus in both cases, including after a viewer reload.
+
 ## Validation performed
 
 The **same plugin built with OBS 32.2.0** was tested against libobs and the frontend

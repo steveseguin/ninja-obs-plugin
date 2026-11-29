@@ -19,11 +19,14 @@ async function main() {
   const work = path.resolve(process.argv[2]);
   const obs = new ObsWebSocketClient('ws://127.0.0.1:4455');
   const stream = randomUUID().replaceAll('-', '');
+  const fps = Number(process.env.PLAYBACK_FPS);
   let started = false;
   try {
     await obs.connect();
     const version = await obs.request('GetVersion');
     assert.equal(version.obsVersion, process.env.OBS_VERSION);
+    const video = await obs.request('GetVideoSettings');
+    assert.equal(video.fpsNumerator/video.fpsDenominator, fps);
     const stock = process.argv.includes('--stock');
     const { inputKinds } = await obs.request('GetInputKindList');
     assert.equal(inputKinds.some(kind => kind.startsWith('vdoninja_')), !stock);
@@ -46,7 +49,7 @@ async function main() {
     await obs.request('StartStream');
     started = true;
     console.log('OBS publishing before opening Chrome', await sampleRenderer(obs));
-    const [result] = await checkCodecBrowsers(stream, {codec: 'H264', fps: 30, headed: true}, work, obs);
+    const [result] = await checkCodecBrowsers(stream, {codec: 'H264', fps, headed: true}, work, obs);
     console.log(JSON.stringify({obs: version.obsVersion, browser: result.version,
       phases: result.phases.map(({phase, metrics}) => ({phase, ...metrics}))}, null, 2));
     assert(result.ok, result.error);
