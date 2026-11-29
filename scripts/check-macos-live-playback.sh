@@ -18,11 +18,19 @@ cleanup() {
     # Published diagnostics contain neither signaling payloads nor the WebSocket password.
     grep -Ei 'error|failed|initializ|graphics|Loading module:|VDO.Ninja plugin loaded' "$work/obs.log" |
       grep -Eiv 'password|candidate:|wss?://|https?://|signaling' | tail -n 45 || true
-    python3 - "$HOME/Library/Logs/DiagnosticReports" <<'PY'
+    if [[ ${testing_stock:-false} == true ]]; then
+      tail -n 30 "$work/obs.log" | grep -Eiv 'password|wss?://|https?://' || true
+    fi
+    python3 - "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports <<'PY'
 import json, pathlib, sys, time
-files = sorted(pathlib.Path(sys.argv[1]).glob('OBS*.ips'), key=lambda f: f.stat().st_mtime)
-if files and time.time() - files[-1].stat().st_mtime < 600:
-    with files[-1].open() as report:
+for _ in range(12):
+    files = [f for directory in sys.argv[1:] for f in pathlib.Path(directory).glob('*.[iI][pP][sS]')
+             if f.name.lower().startswith('obs') and time.time() - f.stat().st_mtime < 300]
+    if files:
+        break
+    time.sleep(1)
+if files:
+    with max(files, key=lambda f: f.stat().st_mtime).open() as report:
         report.readline()
         crash = json.load(report)
     print("OBS crash", crash.get('exception', {}).get('type'), crash.get('termination', {}).get('indicator'))
@@ -94,11 +102,13 @@ stop_obs() {
   obs_pid=
 }
 echo "Starting the stock OBS rendering control"
+testing_stock=true
 start_obs --only-bundled-plugins
 node scripts/check-macos-live-playback.cjs "$work" --stock
 stop_obs
 
 echo "Starting OBS with the installed VDO.Ninja plugin"
+testing_stock=false
 start_obs
 CODEC_BROWSERS=chrome node scripts/check-macos-live-playback.cjs "$work"
 stop_obs

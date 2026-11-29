@@ -9,7 +9,15 @@ on:
         default: '33.0.3'
         options:
           - 33.0.3
+          - 32.2.2
           - 32.2.0
+      macos_runner:
+        description: Apple-silicon runner image
+        type: choice
+        default: macos-26
+        options:
+          - macos-26
+          - macos-15
       build_run:
         description: Optional successful main packaging run ID to test its signed installer before release
         type: string
@@ -24,7 +32,7 @@ permissions:
 
 jobs:
   playback:
-    runs-on: macos-26
+    runs-on: ${{ inputs.macos_runner }}
     timeout-minutes: 15
     env:
       OBS_VERSION: ${{ inputs.obs_version }}
