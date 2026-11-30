@@ -59,7 +59,11 @@ Viewer link pattern:
 
 ## Guest return alongside a public stream
 
-Use **Tools -> VDO.Ninja Studio -> Guest Return** to send video to a guest while OBS streams to YouTube or another destination. Under **Video source**, leave **OBS Program** selected to follow program cuts, or choose a camera, screen capture, or scene to keep that picture on the return. An individual source is centered and fitted to the canvas. **Return audio track** controls the sound independently.
+In **Tools -> VDO.Ninja Studio**, **Publish** sends your OBS program and follows your scene changes. **Guest Return** sends a second feed with its own audio track. Under **Video source**, choose **OBS Program** to follow the same scene changes, or select a source or scene to keep it on the return. An individual source is centered and fitted to the canvas.
+
+For example, use **Publish** for room A. In **Guest Return**, enter room B and a different stream ID, then select your game capture. Room A follows your show while room B stays on the game. For game audio only, assign just the game audio to a spare track in **Advanced Audio Properties** and select that track under **Return audio track**.
+
+To send a guest the program while OBS streams to YouTube or another destination, set up the guest's mix as follows.
 
 1. Add the guest as a VDO.Ninja Source and include it in the program scene.
 2. In **Advanced Audio Properties**, put the host, guest, music, and clips on track 1 for the public broadcast. Put the host, music, and clips on track 2, leaving the guest unchecked on track 2.
