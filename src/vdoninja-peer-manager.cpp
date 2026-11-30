@@ -1557,6 +1557,21 @@ int VDONinjaPeerManager::getPublisherSlotCount() const
 	return count;
 }
 
+int VDONinjaPeerManager::getViewerSlotCount() const
+{
+	std::lock_guard<std::mutex> lock(peersMutex_);
+	int count = 0;
+	for (const auto &pair : peers_) {
+		if (pair.second->type != ConnectionType::Viewer) {
+			continue;
+		}
+		if (countsTowardViewerLimit(pair.second->state)) {
+			count++;
+		}
+	}
+	return count;
+}
+
 bool VDONinjaPeerManager::setPeerMediaSendEnabled(const std::string &uuid, bool hasVideo, bool videoEnabled,
                                                   bool hasAudio, bool audioEnabled, bool *videoBecameEnabled)
 {
@@ -3854,6 +3869,16 @@ void VDONinjaPeerManager::onSignalingOffer(const std::string &uuid, const std::s
 	}
 
 	if (!peer) {
+		// Each accepted offer creates a full rtc::PeerConnection (ICE agent,
+		// sockets, DTLS state). Without a cap, an offer flood from a malicious
+		// or compromised signaling relay would exhaust file descriptors and
+		// memory. Generous for multi-view layouts; mirrors the publisher cap
+		// in onSignalingOfferRequest.
+		constexpr int kMaxViewerPeers = 64;
+		if (getViewerSlotCount() >= kMaxViewerPeers) {
+			logWarning("Rejecting viewer offer from %s - max viewer peers reached (%d)", uuid.c_str(), kMaxViewerPeers);
+			return;
+		}
 		peer = createViewerConnection(uuid);
 	}
 
