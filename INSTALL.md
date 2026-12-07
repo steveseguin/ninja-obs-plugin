@@ -101,17 +101,17 @@ If installed via setup `.exe`, uninstall via:
 - Windows Settings -> Apps -> Installed apps -> `OBS Plugin for VDO.Ninja`, or
 - Control Panel -> Programs and Features
 
-ZIP/script installs can be removed with:
+For Windows ZIP/script installs, close OBS, then run the command for the copy you installed:
 
-```powershell
-.\uninstall.cmd
-```
+| Where the plugin was installed | Command |
+| --- | --- |
+| Default `%ProgramFiles%\obs-studio` | `.\uninstall.cmd` |
+| Custom or portable OBS root | `.\uninstall.cmd -ObsRoot "D:\OBS\obs-studio"` |
+| Current-user copy installed with `-CurrentUser` | `.\uninstall.cmd -CurrentUser` |
 
-Remove plugin + data:
+For a non-default root, replace the example with the root used at install, even if the installer detected it automatically. The root is the folder containing `bin\64bit\obs64.exe`, not the `obs-plugins` subfolder shown in the install log. A bare `uninstall.cmd` does not detect your previous selection.
 
-```powershell
-.\uninstall.cmd -RemoveData
-```
+The commands above leave plugin data in place. To remove that data too, append `-RemoveData` to the same command, keeping the same root or current-user scope.
 
 <a id="install-linux"></a>
 
