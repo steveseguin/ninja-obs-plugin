@@ -316,3 +316,32 @@ TEST(PublishSettingsTest, CompactKeysKeepLiteralFragmentCharacters)
 	EXPECT_EQ(identity.password, "secret#push=literal");
 	EXPECT_EQ(identity.roomId, "studio");
 }
+
+TEST(PublishSettingsTest, CompactFieldsCanContainQueryParameters)
+{
+	PublishIdentity camera;
+	parsePublishStreamKey("cam|why?view=other|studio", camera);
+	EXPECT_EQ(camera.streamId, "cam");
+	EXPECT_EQ(camera.password, "why?view=other");
+	EXPECT_EQ(camera.roomId, "studio");
+
+	PublishIdentity relay;
+	parsePublishStreamKey("cam|secret|studio|custom|wss://signal.example/path?push=relay", relay);
+	EXPECT_EQ(relay.streamId, "cam");
+	EXPECT_EQ(relay.password, "secret");
+	EXPECT_EQ(relay.roomId, "studio");
+	EXPECT_EQ(relay.salt, "custom");
+	EXPECT_EQ(relay.wssHost, "wss://signal.example/path?push=relay");
+}
+
+TEST(PublishSettingsTest, UrlKeysCanContainLiteralPipesAfterTheQueryStarts)
+{
+	for (const char *key :
+	     {"?view=cam&password=a|b", "vdo.ninja/?push=cam&password=a|b", "https://vdo.ninja/?push=cam&password=a|b"}) {
+		SCOPED_TRACE(key);
+		PublishIdentity identity;
+		parsePublishStreamKey(key, identity);
+		EXPECT_EQ(identity.streamId, "cam");
+		EXPECT_EQ(identity.password, "a|b");
+	}
+}

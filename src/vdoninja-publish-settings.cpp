@@ -133,7 +133,8 @@ void parsePublishStreamKey(const std::string &keyValue, PublishIdentity &identit
 		return;
 	}
 
-	const bool hasQuery = keyValue.find('?') != std::string::npos;
+	// In compact keys, a query after the first separator belongs to that field.
+	const bool hasQuery = keyValue.find('?') < keyValue.find('|');
 	const bool keyLooksLikeUrl =
 	    startsWithInsensitive(keyValue, "https://") || startsWithInsensitive(keyValue, "http://") ||
 	    (hasQuery && (keyValue.find("push=") != std::string::npos || keyValue.find("view=") != std::string::npos));
