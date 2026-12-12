@@ -9,8 +9,10 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QSet>
 #include <QSpinBox>
 #include <QTimer>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 #include "vdoninja-system-cpu.h"
@@ -41,20 +43,19 @@ private slots:
 	void onGoLiveClicked();
 	void onStopClicked();
 	void onGenerateIdClicked();
-	void onCopyViewLink();
-	void onCopyPushLink();
 	void onCopyWhepLink();
 	void updateStats();
-	void onSettingsChanged();
 
 private:
 	void setupUi();
+	void onSettingsChanged(QWidget *field, bool finished = true);
 	void updateVersionStatus();
 	void showLinkMessage(const char *key);
 	void loadSettings();
 	void saveSettings();
 	bool applySettingsToService(bool activate);
 	QString buildUrl(bool push) const;
+	void copyPublishLink(bool push);
 	bool loadFromServiceSettings(obs_data_t *serviceSettings);
 
 	// Session Setup
@@ -72,6 +73,7 @@ private:
 
 	// Options
 	QCheckBox *chkAutoAddFeeds;
+	QToolButton *advancedToggle;
 
 	// Status
 	QLabel *lblStatus;
@@ -90,7 +92,8 @@ private:
 	QTimer *chatClearTimer;
 	SystemCpuSampler systemCpuSampler;
 	bool loadingSettings_ = true;
-	bool editsPending_ = false;
+	QSet<QWidget *> pendingEdits_;
+	QString pendingAutoAddStream_;
 };
 
 } // namespace vdoninja

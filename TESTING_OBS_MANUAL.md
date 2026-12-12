@@ -48,6 +48,12 @@ Pass criteria:
 - Viewer joins and receives media
 - Scene/room refresh reconnects correctly
 
+### Switch rooms in Studio
+
+1. Stop streaming. In **Publish**, turn **Auto-add room feeds to scene** on and then off. Change the room and password. Click **Go Live** and confirm the stream appears only in the new room.
+2. Stop, clear the room, then use **Start Streaming**. Confirm the viewer link works directly and neither room shows the stream.
+3. Stop and leave Studio open. Change the VDO.Ninja stream key in **Settings -> Stream**, then change only **Max Viewers** in Studio. Check that the viewer and push links use the new settings and that copying the WHEP link keeps them.
+
 ## Test 4: Multi-Viewer Stability
 
 1. Keep one stream active from tests above.

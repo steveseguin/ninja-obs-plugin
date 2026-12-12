@@ -5,6 +5,8 @@ import re
 
 root = Path(__file__).resolve().parent.parent
 required = {
+    "VDONinja.Dock.CopyViewLink",
+    "VDONinja.Dock.CopyPushLink",
     "VDONinja.Dock.CopyWhepLink",
     "VDONinja.Dock.WhepStopFirst",
     "VDONinja.Dock.WhepCopied",

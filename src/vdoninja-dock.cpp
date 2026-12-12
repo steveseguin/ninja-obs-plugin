@@ -11,7 +11,6 @@
 #include <QSizePolicy>
 #include <QSpinBox>
 #include <QTabWidget>
-#include <QToolButton>
 #include <QVBoxLayout>
 #include <cstring>
 #include <optional>
@@ -130,13 +129,8 @@ void VDONinjaDock::setupUi()
 	form->addRow(obs_module_text_vdo("VDONinja.Dock.MaxViewers"), spinMaxViewers);
 	form->addRow(btnGenerateId);
 
-	for (auto *edit : {editStreamId, editRoomId, editPassword}) {
-		connect(edit, &QLineEdit::textEdited, this, [this]() { editsPending_ = true; });
-	}
-	connect(editStreamId, &QLineEdit::editingFinished, this, &VDONinjaDock::onSettingsChanged);
-	connect(editRoomId, &QLineEdit::editingFinished, this, &VDONinjaDock::onSettingsChanged);
-	connect(editPassword, &QLineEdit::editingFinished, this, &VDONinjaDock::onSettingsChanged);
-	connect(spinMaxViewers, QOverload<int>::of(&QSpinBox::valueChanged), this, &VDONinjaDock::onSettingsChanged);
+	connect(spinMaxViewers, QOverload<int>::of(&QSpinBox::valueChanged), this,
+	        [this]() { onSettingsChanged(spinMaxViewers); });
 
 	layout->addWidget(grpCreds);
 
@@ -149,11 +143,11 @@ void VDONinjaDock::setupUi()
 	chkAutoAddFeeds->setToolTip(obs_module_text_vdo("VDONinja.Dock.AutoAddFeeds.Tooltip"));
 	optLayout->addWidget(chkAutoAddFeeds);
 
-	connect(chkAutoAddFeeds, &QCheckBox::toggled, this, &VDONinjaDock::onSettingsChanged);
+	connect(chkAutoAddFeeds, &QCheckBox::toggled, this, [this]() { onSettingsChanged(chkAutoAddFeeds); });
 
 	layout->addWidget(grpOptions);
 
-	auto *advancedToggle = new QToolButton(container);
+	advancedToggle = new QToolButton(container);
 	advancedToggle->setObjectName("PublishAdvanced");
 	advancedToggle->setFocusPolicy(Qt::StrongFocus);
 	advancedToggle->setText(obs_module_text_vdo("AdvancedSettings"));
@@ -169,8 +163,6 @@ void VDONinjaDock::setupUi()
 	editWhepToken->setEchoMode(QLineEdit::Password);
 	editWhepToken->setAccessibleName(obs_module_text_vdo("WhepToken"));
 	advancedLayout->addRow(obs_module_text_vdo("WhepToken"), editWhepToken);
-	connect(editWhepToken, &QLineEdit::textEdited, this, [this]() { editsPending_ = true; });
-	connect(editWhepToken, &QLineEdit::editingFinished, this, &VDONinjaDock::onSettingsChanged);
 	editUdpPorts = new QLineEdit(advanced);
 	editUdpPorts->setObjectName("VDONinjaUdpPorts");
 	editUdpPorts->setAccessibleName(obs_module_text_vdo("UDPPorts"));
@@ -182,7 +174,7 @@ void VDONinjaDock::setupUi()
 	advancedLayout->addRow(portHelp);
 	layout->addWidget(advanced);
 	advanced->hide();
-	connect(advancedToggle, &QToolButton::toggled, advanced, [advancedToggle, advanced](bool expanded) {
+	connect(advancedToggle, &QToolButton::toggled, advanced, [this, advanced](bool expanded) {
 		advancedToggle->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
 		advanced->setVisible(expanded);
 	});
@@ -191,8 +183,10 @@ void VDONinjaDock::setupUi()
 		portHelp->setText(obs_module_text_vdo(valid ? "UDPPorts.Summary" : "UDPPorts.Invalid"));
 		portHelp->setStyleSheet(valid ? "" : "color: #ff6666;");
 	});
-	connect(editUdpPorts, &QLineEdit::textEdited, this, [this]() { editsPending_ = true; });
-	connect(editUdpPorts, &QLineEdit::editingFinished, this, &VDONinjaDock::onSettingsChanged);
+	for (auto *edit : {editStreamId, editRoomId, editPassword, editWhepToken, editUdpPorts}) {
+		connect(edit, &QLineEdit::textEdited, this, [this, edit]() { onSettingsChanged(edit, false); });
+		connect(edit, &QLineEdit::editingFinished, this, [this, edit]() { onSettingsChanged(edit); });
+	}
 
 	// Actions Group
 	QGroupBox *grpActions = new QGroupBox(obs_module_text_vdo("Actions"), container);
@@ -222,8 +216,8 @@ void VDONinjaDock::setupUi()
 	QPushButton *btnView = new QPushButton(obs_module_text_vdo("VDONinja.Dock.CopyViewLink"), grpLinks);
 	QPushButton *btnPush = new QPushButton(obs_module_text_vdo("VDONinja.Dock.CopyPushLink"), grpLinks);
 
-	connect(btnView, &QPushButton::clicked, this, &VDONinjaDock::onCopyViewLink);
-	connect(btnPush, &QPushButton::clicked, this, &VDONinjaDock::onCopyPushLink);
+	connect(btnView, &QPushButton::clicked, this, [this] { copyPublishLink(false); });
+	connect(btnPush, &QPushButton::clicked, this, [this] { copyPublishLink(true); });
 
 	linkLayout->addWidget(btnView);
 	linkLayout->addWidget(btnPush);
@@ -380,7 +374,10 @@ void VDONinjaDock::loadSettings()
 
 void VDONinjaDock::reloadProfileSettings()
 {
-	editsPending_ = false;
+	pendingEdits_.clear();
+	pendingAutoAddStream_.clear();
+	linkMessageTimer_.invalidate();
+	lblLinkMessage->hide();
 	loadSettings();
 }
 
@@ -413,22 +410,32 @@ bool VDONinjaDock::loadFromServiceSettings(obs_data_t *serviceSettings)
 
 	const bool wasLoading = loadingSettings_;
 	loadingSettings_ = true;
-	editStreamId->setText(sid);
-	editRoomId->setText(QString::fromUtf8(obs_data_get_string(serviceSettings, "room_id")).trimmed());
-	const QString servicePassword = QString::fromUtf8(obs_data_get_string(serviceSettings, "password"));
-	editPassword->setText(servicePassword);
-	editWhepToken->setText(QString::fromUtf8(obs_data_get_string(serviceSettings, "whep_token")));
+	// OBS can replace the service while Studio is open. Only edited fields take precedence.
+	const QString roomId = QString::fromUtf8(obs_data_get_string(serviceSettings, "room_id")).trimmed();
+	if (!pendingEdits_.contains(editStreamId))
+		editStreamId->setText(sid);
+	if (!pendingEdits_.contains(editRoomId))
+		editRoomId->setText(roomId);
+	if (!pendingEdits_.contains(editPassword))
+		editPassword->setText(QString::fromUtf8(obs_data_get_string(serviceSettings, "password")));
+	if (!pendingEdits_.contains(editWhepToken))
+		editWhepToken->setText(QString::fromUtf8(obs_data_get_string(serviceSettings, "whep_token")));
 	// The common Stream dialog can rebuild a key-only service. Retain the
 	// profile's selection when that service has no port field of its own.
-	if (obs_data_has_user_value(serviceSettings, "udp_port_range"))
+	if (!pendingEdits_.contains(editUdpPorts) && obs_data_has_user_value(serviceSettings, "udp_port_range"))
 		editUdpPorts->setText(QString::fromUtf8(obs_data_get_string(serviceSettings, "udp_port_range")));
 
 	const int maxV = static_cast<int>(obs_data_get_int(serviceSettings, "max_viewers"));
-	if (maxV >= 1 && maxV <= 50) {
+	if (!pendingEdits_.contains(spinMaxViewers) && maxV >= 1 && maxV <= 50) {
 		spinMaxViewers->setValue(maxV);
 	}
 
-	chkAutoAddFeeds->setChecked(obs_data_get_bool(serviceSettings, "auto_inbound_enabled"));
+	// Auto-add is inactive in OBS until the user supplies a room.
+	const bool awaitingRoom = roomId.isEmpty() && sid == pendingAutoAddStream_;
+	if (!awaitingRoom && !pendingEdits_.contains(chkAutoAddFeeds)) {
+		pendingAutoAddStream_.clear();
+		chkAutoAddFeeds->setChecked(obs_data_get_bool(serviceSettings, "auto_inbound_enabled"));
+	}
 	loadingSettings_ = wasLoading;
 	return true;
 }
@@ -438,7 +445,7 @@ void VDONinjaDock::syncFromActiveService()
 	obs_data_t *settings = copyPublishServiceSettings(obs_frontend_get_streaming_service());
 	if (!settings)
 		return;
-	if (loadFromServiceSettings(settings) && !loadingSettings_)
+	if (loadFromServiceSettings(settings) && !loadingSettings_ && pendingEdits_.isEmpty())
 		saveSettings();
 	obs_data_release(settings);
 }
@@ -473,11 +480,14 @@ QString VDONinjaDock::buildUrl(bool push) const
 bool VDONinjaDock::applySettingsToService(bool activate)
 {
 	obs_service_t *service = obs_frontend_get_streaming_service();
-	if (!activate && !isVdoNinjaPublishService(service))
-		return false;
 	obs_data_t *settings = copyPublishServiceSettings(service);
-	if (!settings)
+	if (settings) {
+		loadFromServiceSettings(settings);
+	} else {
+		if (!activate)
+			return false;
 		settings = obs_data_create();
+	}
 	PublishIdentity identity = readPublishIdentity(settings);
 	identity.streamId = editStreamId->text().trimmed().toStdString();
 	if (identity.streamId.empty()) {
@@ -492,10 +502,9 @@ bool VDONinjaDock::applySettingsToService(bool activate)
 	obs_data_set_string(settings, "whep_token", editWhepToken->text().trimmed().toUtf8().constData());
 	const bool autoInbound = chkAutoAddFeeds->isChecked() && !identity.roomId.empty();
 	obs_data_set_bool(settings, "auto_inbound_enabled", autoInbound);
-	if (autoInbound) {
-		obs_data_set_string(settings, "auto_inbound_room_id", identity.roomId.c_str());
-		obs_data_set_string(settings, "auto_inbound_password", identity.password.c_str());
-	}
+	// OBS merges service updates. Clear both overrides when Studio stops auto-adding feeds.
+	obs_data_set_string(settings, "auto_inbound_room_id", autoInbound ? identity.roomId.c_str() : "");
+	obs_data_set_string(settings, "auto_inbound_password", autoInbound ? identity.password.c_str() : "");
 	bool applied = true;
 	if (activate) {
 		applied = activateVdoNinjaServiceFromSettings(settings, false, false);
@@ -504,8 +513,12 @@ bool VDONinjaDock::applySettingsToService(bool activate)
 		obs_frontend_save_streaming_service();
 	}
 	obs_data_release(settings);
-	if (applied)
-		editsPending_ = false;
+	if (applied) {
+		pendingEdits_.clear();
+		pendingAutoAddStream_ = chkAutoAddFeeds->isChecked() && identity.roomId.empty()
+		                            ? QString::fromStdString(identity.streamId)
+		                            : QString();
+	}
 	saveSettings();
 	return applied;
 }
@@ -514,16 +527,8 @@ void VDONinjaDock::prepareStreaming()
 {
 	// OBS emits STREAMING_STARTING after encoder setup. Copy session settings here;
 	// rate-control preservation is handled before setup by the service catalog.
-	if (loadingSettings_)
-		return;
-	obs_data_t *settings = copyPublishServiceSettings(obs_frontend_get_streaming_service());
-	if (!settings)
-		return;
-	const bool missingId = readPublishIdentity(settings).streamId.empty();
-	obs_data_release(settings);
-	if (!editsPending_ && !missingId)
-		syncFromActiveService();
-	applySettingsToService(false);
+	if (!loadingSettings_)
+		applySettingsToService(false);
 }
 
 void VDONinjaDock::onGenerateIdClicked()
@@ -531,29 +536,15 @@ void VDONinjaDock::onGenerateIdClicked()
 	if (obs_frontend_streaming_active())
 		return;
 	editStreamId->setText(QString::fromStdString(generateSessionId()));
-	onSettingsChanged();
+	onSettingsChanged(editStreamId);
 }
 
-void VDONinjaDock::onCopyViewLink()
+void VDONinjaDock::copyPublishLink(bool push)
 {
-	if (obs_frontend_streaming_active()) {
-		syncFromActiveService();
-	}
+	// Match Go Live when Settings -> Stream changed while the dock was open.
+	syncFromActiveService();
 
-	QString url = buildUrl(false);
-	if (!url.isEmpty()) {
-		QApplication::clipboard()->setText(url);
-		showLinkMessage("VDONinja.Dock.LinkCopied");
-	}
-}
-
-void VDONinjaDock::onCopyPushLink()
-{
-	if (obs_frontend_streaming_active()) {
-		syncFromActiveService();
-	}
-
-	QString url = buildUrl(true);
+	const QString url = buildUrl(push);
 	if (!url.isEmpty()) {
 		QApplication::clipboard()->setText(url);
 		showLinkMessage("VDONinja.Dock.LinkCopied");
@@ -614,12 +605,13 @@ void VDONinjaDock::onGoLiveClicked()
 		return;
 	}
 
-	// Settings -> Stream may have changed while the dock was idle. Unsent dock
-	// edits win; otherwise refresh before applying, including the UDP selection.
-	if (!editsPending_)
-		syncFromActiveService();
+	// Validate the current UDP selection, including changes made in Settings -> Stream.
+	syncFromActiveService();
 	btnGoLive->setEnabled(false);
 	if (!parseUdpPortRange(editUdpPorts->text().toStdString())) {
+		advancedToggle->setChecked(true);
+		editUdpPorts->setFocus();
+		editUdpPorts->selectAll();
 		lblStatus->setText(obs_module_text_vdo("UDPPorts.Invalid"));
 		btnGoLive->setEnabled(true);
 		return;
@@ -768,17 +760,18 @@ void VDONinjaDock::onChatReceived(const QString &sender, const QString &message)
 	chatClearTimer->start(10000);
 }
 
-void VDONinjaDock::onSettingsChanged()
+void VDONinjaDock::onSettingsChanged(QWidget *field, bool finished)
 {
 	if (loadingSettings_)
 		return;
+	pendingEdits_.insert(field);
 	// A copied link may no longer describe the edited settings or cleared key.
 	linkMessageTimer_.invalidate();
 	lblLinkMessage->setVisible(false);
-	editsPending_ = true;
-	saveSettings();
-	if (!obs_frontend_streaming_active())
-		applySettingsToService(false);
+	if (!finished)
+		return;
+	if (obs_frontend_streaming_active() || !applySettingsToService(false))
+		saveSettings();
 }
 
 } // namespace vdoninja
