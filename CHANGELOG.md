@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.89] - 2026-12-12
+
 ### Changed
 - Studio uses shorter, translated labels for **Copy Viewer Link** and **Copy Push Link**. The copy confirmation clears as soon as you edit a setting.
 
