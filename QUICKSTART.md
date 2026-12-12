@@ -19,14 +19,18 @@ If any of these entries is missing, reinstall and confirm plugin/data paths from
 
 1. In `Settings -> Stream`, set service to `VDO.Ninja`.
 2. Keep `Server` at default unless you use a custom signaling host.
-3. Use `Tools -> VDO.Ninja Studio` for basic setup: stream ID, password, optional room, viewer limit, links, and live controls.
-4. The `Stream Key` box remains in OBS for compatibility; you can still use it directly with:
-   - URL form: `https://vdo.ninja/?push=mytest123&password=secret&room=myroom&salt=vdo.ninja&wss=wss://wss.vdo.ninja:443`
-   - Compact form: `mytest123|secret|myroom|vdo.ninja|wss://wss.vdo.ninja:443`
-5. Click OBS `Start Streaming` or `Go Live` in `VDO.Ninja Studio`. Both use the saved session settings; `Go Live` also preserves advanced VDO.Ninja service options.
-6. Click `Copy Viewer Link` in the Studio dock and share it. While publishing, this copies the actual running session, including any custom password, room, salt, and signaling server.
+3. Open `Tools -> VDO.Ninja Studio -> Publish`. Choose a stream ID and add a password or room if needed.
+4. Click `Start Streaming` in OBS or `Go Live` in Studio. Both use the saved session settings.
+5. Click `Copy Viewer Link` and share it with viewers. Use `Copy Push Link` only for someone who will publish under that stream ID.
 
-Your stream ID is saved with the OBS profile and reused. Editing the dock while stopped updates the selected VDO.Ninja service; changing to another streaming destination does not activate VDO.Ninja until you click `Go Live`.
+OBS saves the stream ID with your profile. To switch rooms, stop streaming and change `Room ID` and `Password`. Clear `Room ID` to publish without joining a room. You can stay in the room and turn off `Auto-add room feeds to scene` to stop adding incoming feeds.
+
+You can also enter a stream ID, a URL or a compact key in `Settings -> Stream -> Stream Key`. While stopped, Studio uses the latest OBS settings when you edit a field or copy a link. While live, the viewer and push links use the running session.
+
+```text
+https://vdo.ninja/?push=mytest123&password=secret&room=myroom&salt=vdo.ninja&wss=wss://wss.vdo.ninja:443
+mytest123|secret|myroom|vdo.ninja|wss://wss.vdo.ninja:443
+```
 
 For ICQ/CQP/CRF or custom bitrates, use `Settings -> Output -> Advanced -> Streaming`. Simple Output uses CBR. The plugin preserves the encoder's rate control and does not impose a 6000 or 12000 kbps encoder limit. It disables B-frames, including conflicting NVENC custom options, and bounds the keyframe interval to two seconds for browser playback. Quality modes vary their bitrate with the content, and REMB adaptation is disabled for those modes. Choose quality settings that fit the viewers' connections.
 
@@ -44,7 +48,7 @@ Use a range for multiple viewers: each peer connection needs an available local 
 
 This controls the plugin publisher's local UDP sockets. It does not set browser-source ports, the viewer's ports, the router's external mapping, or the relay server's ports. Port forwarding is normally unnecessary, and choosing a range does not guarantee a direct connection. If you intentionally maintain router/firewall rules, match them to the chosen local range. If the port/range is occupied or exhausted, that viewer connection fails instead of allocating outside it.
 
-`VDO.Ninja Studio` `Go Live`/`Stop` map to the same OBS `Start Streaming`/`Stop Streaming` pipeline; they do not run as a second parallel destination.
+`Go Live` selects VDO.Ninja as your main OBS streaming destination and preserves its advanced service settings. To keep another destination selected, use [Guest Return](#guest-return-alongside-a-public-stream).
 
 Activating VDO.Ninja selects Opus for streaming audio. In a saved OBS profile, Simple Output stores the codec name `opus` and Advanced Output stores the installed Opus encoder ID.
 

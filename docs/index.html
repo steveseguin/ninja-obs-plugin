@@ -376,7 +376,7 @@ https://vdo.ninja/?view=YourStreamID&amp;room=YourRoomID&amp;solo</code></pre>
               </div>
               <div class="step">
                 <strong>2. Configure OBS</strong>
-                <div>In <code>VDO.Ninja Studio</code>, enter a stream ID on the Publish tab. Add a password or room if needed.</div>
+                <div>Select <code>VDO.Ninja</code> in Stream settings. In Studio, open <code>Publish</code> and choose a stream ID. Leave <code>Room ID</code> blank to publish directly.</div>
               </div>
               <div class="step">
                 <strong>3. Go live</strong>
@@ -451,7 +451,8 @@ https://vdo.ninja/?view=YourStreamID&amp;room=YourRoomID&amp;solo</code></pre>
           <section class="section" id="faq" data-reveal style="--delay: 300ms">
             <h2>FAQ</h2>
             <ul class="list">
-              <li><strong>Does <code>Go Live</code> do anything different from <code>Start Streaming</code>?</strong> No. They trigger the same OBS stream output pipeline.</li>
+              <li><strong>How do I switch rooms?</strong> Stop streaming and change <code>Room ID</code> and <code>Password</code> in Publish. Clear <code>Room ID</code> to leave the room. Turning off <code>Auto-add room feeds to scene</code> only stops incoming feeds from being added to your scene.</li>
+              <li><strong>Does <code>Go Live</code> do anything different from <code>Start Streaming</code>?</strong> <code>Go Live</code> selects VDO.Ninja as your streaming service. With VDO.Ninja already selected, both buttons start the same stream.</li>
               <li><strong>Can I publish to VDO.Ninja and another stream destination at the same time?</strong> Yes. In VDO.Ninja Studio, use the separate Guest Return tab to send your program, a camera, or a scene to a second room with its own stream ID. Choose the sound separately under Return audio track. For a group room, exclude every guest microphone from the return track in Advanced Audio Properties; guests hear each other directly through the room. The original Go Live button still uses OBS's main streaming output. See the <a href="guest-return.html">visual Guest Return guide</a>.</li>
               <li><strong>Which packet-protection mode should I use?</strong> Start with <code>Off</code>; automatic NACK repair still works. Try <code>Low</code> only after the media bitrate fits the route, then use <code>Medium</code> or <code>High</code> only with measured loss and enough spare upload for the added traffic. See the <a href="https://docs.vdo.ninja/guides/packet-loss-recovery-and-resilient-media">advanced reference</a>.</li>
               <li><strong>Where are Linux/macOS install steps?</strong> Use the install guide links above, or open <a href="https://github.com/steveseguin/ninja-obs-plugin/blob/main/INSTALL.md">INSTALL.md</a>.</li>

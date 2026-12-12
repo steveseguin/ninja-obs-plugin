@@ -7,7 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Studio uses shorter, translated labels for **Copy Viewer Link** and **Copy Push Link**. The copy confirmation clears as soon as you edit a setting.
+
 ### Fixed
+- Publish now uses the current room and password after you turn off **Auto-add room feeds to scene**. Clearing the room stops OBS from rejoining it on the next stream.
+- Editing a Publish field or copying a viewer, push or WHEP link now keeps changes made in **Settings -> Stream** while Studio is open.
+- Compact stream keys keep `?view=` and `?push=` in passwords and signaling addresses without switching streams.
+- **Go Live** opens Advanced Settings and selects an invalid UDP port entry so you can correct it.
 - Viewer checks now require decoded media. Receiver diagnostics use the median of the two middle values for even sample counts and compare the first and last minutes only after two minutes of playback.
 
 ## [1.1.88] - 2026-11-29

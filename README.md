@@ -139,21 +139,20 @@ Portable OBS note: if launching from terminal, start `obs64.exe` from `bin\64bit
 
 ### 2. Publish to VDO.Ninja
 
-1. OBS -> `Settings` -> `Stream`
-2. Service: `VDO.Ninja`
-3. `Server` should stay at default (`wss://wss.vdo.ninja:443`) unless self-hosting or troubleshooting signaling; `wss://proxywss.rtc.ninja:443` is available as a fallback.
-4. For basic setup, open OBS -> `Tools` -> `VDO.Ninja Studio` and enter the stream ID, password, and optional room.
-5. `Stream Key` remains visible in OBS for compatibility; if you use it directly, set your stream ID or an advanced envelope:
-   - URL: `https://vdo.ninja/?push=<StreamID>&password=<Password>&room=<RoomID>&salt=<Salt>&wss=<WSS_URL>`
-   - Compact: `<StreamID>|<Password>|<RoomID>|<Salt>|<WSS_URL>`
-6. Click `Start Streaming`
+1. In **Settings -> Stream**, select **VDO.Ninja** and keep the default server.
+2. Open **Tools -> VDO.Ninja Studio -> Publish**. Choose a stream ID and add a password or room if needed.
+3. Click **Go Live** in Studio or **Start Streaming** in OBS. Both start the same stream.
+4. Click **Copy Viewer Link** and share it with your viewers.
 
-Studio note: `Go Live`/`Stop` use the same OBS `Start Streaming`/`Stop Streaming` pipeline and active stream slot. In **Guest Return**, choose **OBS Program**, a video source, or a scene under **Video source**. This independent H.264/Opus feed can run alongside a public stream. Select a return audio track that excludes the guest in OBS's Advanced Audio Properties; see [the guest-return setup](QUICKSTART.md#guest-return-alongside-a-public-stream). When VDO.Ninja is the active service, Studio preserves its advanced settings when you click **Go Live**. Use **Copy Viewer Link** while live to share the running session’s stream ID, room, password, salt and signaling settings.
+To change rooms, stop streaming and edit **Room ID** and **Password**. Clear **Room ID** to publish directly. Turning off **Auto-add room feeds to scene** only stops Studio from adding incoming feeds to your scene.
 
-The plugin parses stream-key URLs like:
+To send a separate feed to guests while your main stream is live, follow the [Guest Return setup](QUICKSTART.md#guest-return-alongside-a-public-stream).
+
+For custom signaling, change **Server** from `wss://wss.vdo.ninja:443` to your host or the fallback `wss://proxywss.rtc.ninja:443`. The OBS **Stream Key** accepts a stream ID or either of these formats.
 
 ```text
 https://vdo.ninja/?push=<StreamID>&password=<Password>&room=<RoomID>&salt=<Salt>&wss=<WSS_URL>
+<StreamID>|<Password>|<RoomID>|<Salt>|<WSS_URL>
 ```
 
 Viewer URL pattern:
