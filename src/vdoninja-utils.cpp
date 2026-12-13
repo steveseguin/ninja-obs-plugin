@@ -239,6 +239,10 @@ std::string normalizeInboundPlaybackTarget(const std::string &value)
 		return "https://" + value.substr(8);
 	}
 
+	if (startsWithInsensitive(value, "http://")) {
+		return "https://" + value.substr(7);
+	}
+
 	if (!startsWithInsensitive(value, "whep:")) {
 		return value;
 	}
