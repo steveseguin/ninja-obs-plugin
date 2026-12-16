@@ -632,6 +632,13 @@ jobs:
           if ! gh release view "$tag" >/dev/null 2>&1; then
             retry gh release create "${release_args[@]}"
           else
+            # The Windows packages and checksums belong to the same reviewed build.
+            # Do not replace them or publish a pre-staged draft on a tag retry.
+            existing=$(gh release view "$tag" --json assets --jq '.assets[].name')
+            if grep -Eq '^obs-vdoninja-windows-x64.*\.(exe|zip)$' <<<"$existing"; then
+              echo "::error::Windows files already exist for $tag. Preserve the reviewed downloads and check the draft manually."
+              exit 1
+            fi
             edit_args=("$tag" --title "$tag" --notes-file artifacts/release-notes.md)
             if [[ "$tag" != *-beta* && "$tag" != *-alpha* && "$tag" != *-rc* ]]; then
               edit_args+=(--latest)
@@ -639,7 +646,10 @@ jobs:
             retry gh release edit "${edit_args[@]}"
           fi
           for file in "${release_files[@]}"; do
-            retry gh release upload "$tag" "$file" --clobber
+            case "$file" in
+              artifacts/obs-vdoninja-windows-x64*) retry gh release upload "$tag" "$file" ;;
+              *) retry gh release upload "$tag" "$file" --clobber ;;
+            esac
           done
 
           # All assets are attached by this point, so publish. This also rescues a
