@@ -5,6 +5,11 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      windows_only:
+        type: boolean
+        required: true
 
 env:
   PLUGIN_NAME: obs-vdoninja
@@ -42,6 +47,11 @@ jobs:
           }
           & pwsh @pwshArgs
 
+  validate-platform-credentials:
+    needs: validate-release-metadata
+    if: ${{ !inputs.windows_only }}
+    runs-on: ubuntu-latest
+    steps:
       - name: Validate macOS release credentials
         env:
           MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
@@ -71,19 +81,19 @@ jobs:
 
   build-linux:
     name: Linux
-    needs: validate-release-metadata
+    needs: validate-platform-credentials
     uses: ./.github/workflows/linux.yml
 
   build-flatpak:
     name: OBS Flatpak (current Flathub runtime)
-    needs: validate-release-metadata
+    needs: validate-platform-credentials
     uses: ./.github/workflows/flatpak.yml
 
   build-macos:
     name: macOS
     # OBS 32.2 requires the macOS 26.5 SDK / Xcode 26.5.
     runs-on: macos-26
-    needs: validate-release-metadata
+    needs: validate-platform-credentials
     strategy:
       matrix:
         arch: [arm64]
@@ -953,7 +963,7 @@ jobs:
 
   release:
     name: Create Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: "!inputs.windows_only && startsWith(github.ref, 'refs/tags/v')"
     needs: [build-linux, build-flatpak, build-macos, build-windows]
     runs-on: ubuntu-latest
     env:

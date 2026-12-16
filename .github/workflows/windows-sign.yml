@@ -1,0 +1,185 @@
+name: Build and sign Windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      verify_run:
+        description: 'Optional previous signing run ID. Leave empty to build and sign.'
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ inputs.verify_run && github.run_id || 'windows-signing' }}
+  cancel-in-progress: false
+
+jobs:
+  compile:
+    if: inputs.verify_run == '' && github.repository == 'steveseguin/ninja-obs-plugin' && github.ref == 'refs/heads/main' && github.actor == 'steveseguin'
+    uses: ./.github/workflows/build.yml
+    with:
+      windows_only: true
+
+  build:
+    needs: compile
+    if: inputs.verify_run == '' && github.repository == 'steveseguin/ninja-obs-plugin' && github.ref == 'refs/heads/main' && github.actor == 'steveseguin'
+    runs-on: windows-2022
+    timeout-minutes: 60
+    outputs:
+      digest: ${{ steps.review.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: obs-vdoninja-windows-x64*
+          path: compiled
+          merge-multiple: true
+      - name: Collect both Windows packages
+        shell: pwsh
+        run: |
+          $packages = @(Get-ChildItem compiled/obs-vdoninja-windows-x64*.zip)
+          if ($packages.Count -ne 2) { throw 'Expected two OBS packages' }
+          Compress-Archive -LiteralPath $packages.FullName "$env:RUNNER_TEMP/input.zip"
+      - name: Record exact signing input
+        id: review
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash "$env:RUNNER_TEMP/input.zip").Hash
+          "digest=$hash" >> $env:GITHUB_OUTPUT
+          "Review commit $env:GITHUB_SHA and input.zip SHA-256 $hash before approving signing." >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signing-input
+          path: ${{ runner.temp }}/input.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+
+  sign:
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 40
+    environment: windows-signing
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signing-input
+          path: ${{ runner.temp }}
+      - name: Verify approved input
+        shell: pwsh
+        env:
+          EXPECTED: ${{ needs.build.outputs.digest }}
+        run: |
+          if ((Get-FileHash "$env:RUNNER_TEMP/input.zip").Hash -cne $env:EXPECTED) { throw 'Signing input changed' }
+      - name: Prepare pinned Inno Setup compiler
+        shell: pwsh
+        run: |
+          $installer = "$env:RUNNER_TEMP/inno.exe"
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_5_4/innosetup-6.5.4.exe' -OutFile $installer
+          if ((Get-FileHash $installer).Hash -ne 'fa73bf47a4da250d185d07561c2bfda387e5e20db77e4570004cf6a133cc10b1') { throw 'Unexpected compiler digest' }
+          $process = Start-Process $installer -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /DIR=$env:RUNNER_TEMP\inno" -WindowStyle Hidden -Wait -PassThru
+          if ($process.ExitCode) { throw 'Inno Setup unavailable' }
+          "$env:RUNNER_TEMP\inno" >> $env:GITHUB_PATH
+          "ISCC_PATH=$env:RUNNER_TEMP\inno\ISCC.exe" >> $env:GITHUB_ENV
+      - uses: steveseguin/desktop-studio-mixer/.github/actions/windows-signing@36e8c862566de2345bfc3932cd85f486183bb085
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign native modules, installers and uninstallers
+        shell: pwsh
+        run: |
+          Expand-Archive "$env:RUNNER_TEMP/input.zip" inputs
+          foreach ($suffix in '', '-obs32.0-32.1') {
+            $package = "obs-vdoninja-windows-x64$suffix"
+            Expand-Archive "inputs/$package.zip" $package
+            & $env:WINDOWS_SIGNER "$package/obs-plugins/64bit/obs-vdoninja.dll"
+            ./scripts/build-installer-windows.ps1 -SourceDir $package -OutputDir downloads -OutputBaseFilename "$package-setup" -SigningScript $env:WINDOWS_SIGNER
+            Compress-Archive "$package/*" "downloads/$package.zip"
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-windows
+          path: |
+            downloads/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  verify:
+    needs: sign
+    if: >-
+      always() && !cancelled() && github.repository == 'steveseguin/ninja-obs-plugin' &&
+      github.ref == 'refs/heads/main' && github.actor == 'steveseguin' &&
+      (needs.sign.result == 'success' || (inputs.verify_run != '' && needs.sign.result == 'skipped'))
+    permissions:
+      actions: read
+      contents: read
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require a signing run from this repository and branch
+        if: inputs.verify_run != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.verify_run }}
+        run: |
+          if ($env:RUN_ID -notmatch '^[1-9][0-9]{0,18}$') { throw 'Invalid run ID' }
+          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:RUN_ID" | ConvertFrom-Json
+          if ($LASTEXITCODE -or $run.path -ne '.github/workflows/windows-sign.yml' -or $run.event -ne 'workflow_dispatch' -or
+              $run.head_branch -ne 'main' -or $run.actor.login -ne 'steveseguin' -or $run.head_repository.full_name -ne $env:GITHUB_REPOSITORY) {
+            throw 'Only owner-initiated Windows signing runs on main can be verified'
+          }
+          "Rechecking signed downloads from commit $($run.head_sha) in run $env:RUN_ID" >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-windows
+          path: signed
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.verify_run || github.run_id }}
+      - name: Check final downloads
+        shell: pwsh
+        run: |
+          $exes = @(Get-ChildItem signed -Recurse -Filter *.exe -File)
+          if (!$exes.Count) { throw 'No signed executables' }
+          foreach ($file in $exes) {
+            $sig = Get-AuthenticodeSignature -LiteralPath $file.FullName
+            if ($sig.Status -ne 'Valid' -or !$sig.TimeStamperCertificate -or $sig.SignerCertificate.GetNameInfo('SimpleName', $false) -cne 'Steve Seguin') {
+              throw "Missing trusted signature on $file"
+            }
+            "$($file.Name) SHA-256 $((Get-FileHash $file.FullName).Hash)" >> $env:GITHUB_STEP_SUMMARY
+          }
+      - name: Install and load both signed modules with matching OBS runtimes
+        shell: pwsh
+        run: |
+          foreach ($version in '32.2.0', '32.0.4') {
+            $suffix = if ($version -eq '32.2.0') { '' } else { '-obs32.0-32.1' }
+            $package = "obs-vdoninja-windows-x64$suffix"
+            $runtime = "$env:RUNNER_TEMP/obs-$version"
+            Invoke-WebRequest "https://github.com/obsproject/obs-studio/releases/download/$version/OBS-Studio-$version-Windows-x64.zip" -OutFile "$runtime.zip"
+            Expand-Archive "$runtime.zip" $runtime
+            Expand-Archive "signed/$package.zip" $package
+            $dll = "$package/obs-plugins/64bit/obs-vdoninja.dll"
+            $sig = Get-AuthenticodeSignature $dll
+            if ($sig.Status -ne 'Valid' -or !$sig.TimeStamperCertificate -or $sig.SignerCertificate.GetNameInfo('SimpleName', $false) -cne 'Steve Seguin') { throw 'Invalid plugin signature' }
+            $installer = Start-Process "signed/$package-setup.exe" -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=$runtime" -WindowStyle Hidden -Wait -PassThru
+            $installed = "$runtime/obs-plugins/64bit/obs-vdoninja.dll"
+            if ($installer.ExitCode -or (Get-FileHash $installed).Hash -ne (Get-FileHash $dll).Hash) { throw 'Installer payload differs' }
+            python scripts/validate-obs-module.py $installed "$runtime/data/obs-plugins/obs-vdoninja" --obs-library "$runtime/bin/64bit/obs.dll" --runtime-version $version --build-version $version
+            if ($LASTEXITCODE) { throw "OBS $version failed to load signed plugin" }
+          }

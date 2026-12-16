@@ -15,6 +15,10 @@
 #endif
 
 [Setup]
+#ifdef HostedSign
+SignTool=azure
+SignedUninstaller=yes
+#endif
 AppId={{A95D1933-7F52-44D5-89B2-67FE58DC4C52}
 AppName=OBS VDO.Ninja Plugin
 AppVersion={#MyAppVersion}

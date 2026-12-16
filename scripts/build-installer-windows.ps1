@@ -3,7 +3,8 @@ param(
     [string]$OutputDir = ".",
     [string]$Version = "",
     [string]$OutputBaseFilename = "obs-vdoninja-windows-x64-setup",
-    [string]$InnoScript = "packaging/windows/installer-Windows.iss"
+    [string]$InnoScript = "packaging/windows/installer-Windows.iss",
+    [string]$SigningScript
 )
 
 $ErrorActionPreference = "Stop"
@@ -76,7 +77,12 @@ Write-Host "SourceDir:    $resolvedSource"
 Write-Host "OutputDir:    $resolvedOutput"
 Write-Host "OutputName:   $OutputBaseFilename"
 
-& $iscc `
+$signOptions = @()
+if ($SigningScript) {
+    $signer = (Get-Item -LiteralPath $SigningScript).FullName
+    $signOptions = @('/DHostedSign', ('/Sazure=pwsh.exe -NoProfile -NonInteractive -File $q{0}$q $f' -f $signer.Replace('$','$$')))
+}
+& $iscc @signOptions `
     "/DMyAppVersion=$resolvedVersion" `
     "/DMySourceDir=$resolvedSource" `
     "/DMyOutputDir=$resolvedOutput" `
