@@ -1,0 +1,471 @@
+name: Windows OBS packages
+on:
+  workflow_call:
+    secrets:
+      WIN_SIGN_CERT_B64:
+        required: false
+      WIN_CSC_KEY_PASSWORD:
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  PLUGIN_NAME: obs-vdoninja
+  LIBDATACHANNEL_VERSION: v0.20.2
+
+jobs:
+  build-windows:
+    name: Windows (${{ matrix.label }})
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: OBS 32.2.x
+            obs_version: 32.2.0
+            obs_source_ref: 32.2.0
+            obs_source_tag: 32.2.0
+            asset_suffix: ''
+            ffmpeg_imports: avcodec-62.dll,avutil-60.dll,swscale-9.dll,swresample-6.dll
+          - label: OBS 32.0-32.1 legacy
+            obs_version: 32.0.4
+            obs_source_ref: 32.0.4
+            obs_source_tag: 32.0.4
+            asset_suffix: -obs32.0-32.1
+            ffmpeg_imports: avcodec-61.dll,avutil-59.dll,swscale-8.dll,swresample-5.dll
+    env:
+      WIN_SIGN_CERT_B64: ${{ secrets.WIN_SIGN_CERT_B64 }}
+      WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Dependencies
+        run: |
+          choco install powershell-core --version=7.5.4 --allow-downgrade -y --no-progress
+          choco install cmake ninja 7zip git innosetup -y --no-progress
+          vcpkg install openssl:x64-windows-static-md pthreads:x64-windows-static-md
+
+      - name: Build OBS SDK
+        run: |
+          git clone --depth 1 --branch ${{ matrix.obs_source_ref }} --recurse-submodules https://github.com/obsproject/obs-studio.git obs-studio
+          cd obs-studio
+          git checkout "refs/tags/${{ matrix.obs_source_tag }}"; if ($LASTEXITCODE -ne 0) { git checkout ${{ matrix.obs_source_tag }} }
+          # OBS 32.2's preset defaults to Visual Studio 2026. GitHub's
+          # windows-2022 runner provides VS 2022, which is sufficient for the
+          # SDK and avoids tying plugin releases to an unavailable generator.
+          cmake --preset windows-ci-x64 -G "Visual Studio 17 2022" -A x64 -B build_x64 `
+            "-DENABLE_BROWSER=OFF" `
+            "-DENABLE_SCRIPTING=OFF" `
+            "-DOBS_VERSION_OVERRIDE=${{ matrix.obs_version }}"
+          # Only the SDK libraries are needed by this plugin. Building every
+          # OBS module pulls in prebuilt components compiled with VS 2026
+          # (notably AJA) and fails to link on the VS 2022 GitHub runner even
+          # though libobs and obs-frontend-api themselves are compatible.
+          cmake --build build_x64 --config RelWithDebInfo --target libobs obs-frontend-api --parallel
+          $obsSdkPrefix = "${{ github.workspace }}\obs-sdk"
+          $installOutput = cmake --install build_x64 --prefix $obsSdkPrefix --config RelWithDebInfo 2>&1
+          $installExit = $LASTEXITCODE
+          $installOutput | ForEach-Object { Write-Host $_ }
+          $frontendLibExists = (
+            (Test-Path "build_x64\frontend\api\RelWithDebInfo\obs-frontend-api.lib") -or
+            (Test-Path "build_x64\UI\obs-frontend-api\RelWithDebInfo\obs-frontend-api.lib")
+          )
+          if ($installExit -ne 0) {
+            if (-not (Test-Path "build_x64\libobs\RelWithDebInfo\obs.lib") -or -not $frontendLibExists) {
+              throw "OBS SDK install failed before required OBS import libraries were available."
+            }
+            Write-Warning "OBS SDK install returned $installExit after required import libraries were built; continuing with manual SDK staging."
+          }
+          # The tolerated failure above leaves $LASTEXITCODE non-zero. Everything
+          # that follows in this step is pure cmdlets, which never reset it, and
+          # GitHub appends "exit $LASTEXITCODE" to pwsh steps -- so an install
+          # hiccup we deliberately continued past would still fail the whole
+          # Windows release build. Clear it now that it has been handled.
+          # (Upstream OBS intermittently trips this: win-capture's graphics-hook
+          # copies x86 artifacts that the x64-only build never produces, and
+          # libobs-opengl.dll hits a "cannot find ... File exists" install race.
+          # Neither affects obs.lib/obs-frontend-api.lib, which we verify above.)
+          $global:LASTEXITCODE = 0
+          # Copy headers that aren't installed by default
+          # OBS headers expect: include/obs.h, include/util/c99defs.h (not include/obs/...)
+          New-Item -ItemType Directory -Force -Path "${{ github.workspace }}\obs-sdk\include"
+          New-Item -ItemType Directory -Force -Path "${{ github.workspace }}\obs-sdk\include\util"
+          New-Item -ItemType Directory -Force -Path "${{ github.workspace }}\obs-sdk\include\graphics"
+          New-Item -ItemType Directory -Force -Path "${{ github.workspace }}\obs-sdk\include\media-io"
+          New-Item -ItemType Directory -Force -Path "${{ github.workspace }}\obs-sdk\include\callback"
+          New-Item -ItemType Directory -Force -Path "${{ github.workspace }}\obs-sdk\include\obs-frontend-api"
+          # Copy only if cmake install didn't provide headers
+          if (-not (Test-Path "${{ github.workspace }}\obs-sdk\include\obs.h")) {
+            Copy-Item -Path "libobs\*.h" -Destination "${{ github.workspace }}\obs-sdk\include"
+          }
+          # Copy util headers but use -ErrorAction SilentlyContinue to not overwrite
+          Copy-Item -Path "libobs\util\*" -Destination "${{ github.workspace }}\obs-sdk\include\util" -Recurse -ErrorAction SilentlyContinue
+          Copy-Item -Path "libobs\graphics\*" -Destination "${{ github.workspace }}\obs-sdk\include\graphics" -Recurse -ErrorAction SilentlyContinue
+          Copy-Item -Path "libobs\media-io\*" -Destination "${{ github.workspace }}\obs-sdk\include\media-io" -Recurse -ErrorAction SilentlyContinue
+          Copy-Item -Path "libobs\callback\*" -Destination "${{ github.workspace }}\obs-sdk\include\callback" -Recurse -ErrorAction SilentlyContinue
+          # Copy obs-frontend-api header (OBS 31+: now in frontend\api\)
+          if (Test-Path "frontend\api\obs-frontend-api.h") {
+            Copy-Item -Path "frontend\api\obs-frontend-api.h" -Destination "${{ github.workspace }}\obs-sdk\include\obs-frontend-api"
+          } elseif (Test-Path "UI\obs-frontend-api\obs-frontend-api.h") {
+            Copy-Item -Path "UI\obs-frontend-api\obs-frontend-api.h" -Destination "${{ github.workspace }}\obs-sdk\include\obs-frontend-api"
+          }
+          # Copy generated obsconfig.h from build directory (required by obs-config.h)
+          if (Test-Path "build_x64\config\obsconfig.h") {
+            Copy-Item -Path "build_x64\config\obsconfig.h" -Destination "${{ github.workspace }}\obs-sdk\include"
+          } elseif (Test-Path "build_x64\obsconfig.h") {
+            Copy-Item -Path "build_x64\obsconfig.h" -Destination "${{ github.workspace }}\obs-sdk\include"
+          }
+          # Verify threading-windows.h exists (required for Windows builds)
+          Write-Host "=== Checking threading headers ==="
+          Get-ChildItem "${{ github.workspace }}\obs-sdk\include\util\threading*" -ErrorAction SilentlyContinue
+          # Copy import libraries
+          New-Item -ItemType Directory -Force -Path "${{ github.workspace }}\obs-sdk\lib"
+          Copy-Item -Path "build_x64\libobs\RelWithDebInfo\obs.lib" -Destination "${{ github.workspace }}\obs-sdk\lib"
+          # OBS 31+: obs-frontend-api.lib moved to frontend\api\
+          if (Test-Path "build_x64\frontend\api\RelWithDebInfo\obs-frontend-api.lib") {
+            Copy-Item -Path "build_x64\frontend\api\RelWithDebInfo\obs-frontend-api.lib" -Destination "${{ github.workspace }}\obs-sdk\lib"
+          } elseif (Test-Path "build_x64\UI\obs-frontend-api\RelWithDebInfo\obs-frontend-api.lib") {
+            Copy-Item -Path "build_x64\UI\obs-frontend-api\RelWithDebInfo\obs-frontend-api.lib" -Destination "${{ github.workspace }}\obs-sdk\lib"
+          }
+          Write-Host "=== OBS SDK install tree ==="
+          Get-ChildItem -Path "${{ github.workspace }}\obs-sdk" -Recurse | Select-Object -First 100
+
+      - name: Locate Qt CMake package
+        shell: pwsh
+        run: |
+          $searchRoot = "${{ github.workspace }}\obs-studio"
+          $qt6 = Get-ChildItem -Path $searchRoot -Recurse -Filter Qt6Config.cmake -ErrorAction SilentlyContinue | Select-Object -First 1
+          $qt5 = if (-not $qt6) { Get-ChildItem -Path $searchRoot -Recurse -Filter Qt5Config.cmake -ErrorAction SilentlyContinue | Select-Object -First 1 } else { $null }
+
+          if ($qt6) {
+            $qtDir = $qt6.Directory.FullName.Replace('\', '/')
+            "QT_PACKAGE_NAME=Qt6" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            "QT_PACKAGE_DIR=$qtDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            Write-Host "Using Qt6 package dir: $qtDir"
+          } elseif ($qt5) {
+            $qtDir = $qt5.Directory.FullName.Replace('\', '/')
+            "QT_PACKAGE_NAME=Qt5" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            "QT_PACKAGE_DIR=$qtDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            Write-Host "Using Qt5 package dir: $qtDir"
+          } else {
+            throw "Could not locate Qt6Config.cmake or Qt5Config.cmake under $searchRoot"
+          }
+
+      - name: Build libdatachannel
+        run: |
+          git clone --depth 1 --branch ${{ env.LIBDATACHANNEL_VERSION }} https://github.com/paullouisageneau/libdatachannel.git libdatachannel-src
+          git -C "${{ github.workspace }}\\libdatachannel-src" submodule update --init --recursive --depth 1
+          python scripts/patch-libdatachannel-relay.py libdatachannel-src
+          if ($LASTEXITCODE -ne 0) { throw "Relay dependency patch failed" }
+          cmake -S "${{ github.workspace }}\\libdatachannel-src" -B "${{ github.workspace }}\\libdatachannel-build" -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DBUILD_SHARED_LIBS=OFF `
+            -DNO_EXAMPLES=ON `
+            -DNO_TESTS=ON `
+            -DUSE_GNUTLS=OFF `
+            -DUSE_NICE=OFF `
+            "-DCMAKE_POLICY_VERSION_MINIMUM=3.5.0" `
+            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT\scripts\buildsystems\vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
+          cmake --build "${{ github.workspace }}\\libdatachannel-build" --target datachannel-static
+
+          function Find-FirstLib([string[]]$patterns) {
+            foreach ($pattern in $patterns) {
+              $match = Get-ChildItem -Path "${{ github.workspace }}\\libdatachannel-build" -Recurse -File -Filter $pattern | Select-Object -First 1
+              if ($match) {
+                return $match.FullName.Replace('\', '/')
+              }
+            }
+            return $null
+          }
+
+          $datachannelStatic = Find-FirstLib @("datachannel-static.lib")
+          if (-not $datachannelStatic) {
+            throw "Could not locate datachannel-static.lib in libdatachannel build output."
+          }
+
+          $linkLibs = New-Object System.Collections.Generic.List[string]
+          foreach ($lib in @(
+            (Find-FirstLib @("usrsctp.lib")),
+            (Find-FirstLib @("srtp2.lib")),
+            (Find-FirstLib @("juice-static.lib", "juice.lib")),
+            (Find-FirstLib @("ixwebsocket.lib"))
+          )) {
+            if ($lib) {
+              $linkLibs.Add($lib)
+            }
+          }
+
+          $opensslLibDir = Join-Path $env:VCPKG_INSTALLATION_ROOT "installed\x64-windows-static-md\lib"
+          foreach ($opensslLib in @("libssl.lib", "libcrypto.lib")) {
+            $opensslPath = Join-Path $opensslLibDir $opensslLib
+            if (Test-Path $opensslPath) {
+              $linkLibs.Add($opensslPath.Replace('\', '/'))
+            }
+          }
+
+          foreach ($sysLib in @("ws2_32", "crypt32", "bcrypt", "iphlpapi", "secur32", "advapi32", "user32", "shell32")) {
+            $linkLibs.Add($sysLib)
+          }
+
+          $includeDir = (Resolve-Path "${{ github.workspace }}\libdatachannel-src\include").Path.Replace('\', '/')
+          $configDir = "${{ github.workspace }}\local-libdatachannel"
+          New-Item -ItemType Directory -Force -Path $configDir | Out-Null
+          $configPath = Join-Path $configDir "LibDataChannelConfig.cmake"
+          $linkLibsJoined = ($linkLibs -join ";")
+
+          @"
+          set(LibDataChannel_FOUND TRUE)
+
+          if(NOT TARGET LibDataChannel::LibDataChannel)
+            add_library(LibDataChannel::LibDataChannel STATIC IMPORTED)
+
+            set_target_properties(LibDataChannel::LibDataChannel PROPERTIES
+              IMPORTED_LOCATION "$datachannelStatic"
+              IMPORTED_LOCATION_RELEASE "$datachannelStatic"
+              IMPORTED_LOCATION_RELWITHDEBINFO "$datachannelStatic"
+              IMPORTED_LOCATION_DEBUG "$datachannelStatic"
+              INTERFACE_INCLUDE_DIRECTORIES "$includeDir"
+              INTERFACE_COMPILE_DEFINITIONS "RTC_STATIC;RTC_ENABLE_WEBSOCKET=1;RTC_ENABLE_MEDIA=1"
+              INTERFACE_LINK_LIBRARIES "$linkLibsJoined"
+            )
+          endif()
+          "@ | Set-Content $configPath
+
+          Write-Host "Generated static LibDataChannel config at: $configPath"
+          Get-Content $configPath
+
+      - name: Configure Plugin
+        run: |
+          function Find-FirstMatch {
+            param(
+              [string]$Directory,
+              [string[]]$Patterns
+            )
+
+            foreach ($pattern in $Patterns) {
+              $match = Get-ChildItem -Path $Directory -Filter $pattern -File -ErrorAction SilentlyContinue | Select-Object -First 1
+              if ($match) {
+                return $match.FullName
+              }
+            }
+
+            return $null
+          }
+
+          $qtArg = ""
+          if ($env:QT_PACKAGE_NAME -eq "Qt6" -and $env:QT_PACKAGE_DIR) {
+            $qtArg = "-DQt6_DIR=$env:QT_PACKAGE_DIR"
+          } elseif ($env:QT_PACKAGE_NAME -eq "Qt5" -and $env:QT_PACKAGE_DIR) {
+            $qtArg = "-DQt5_DIR=$env:QT_PACKAGE_DIR"
+          }
+          if (-not $qtArg) {
+            throw "QT_PACKAGE_NAME/QT_PACKAGE_DIR was not set by Locate Qt CMake package step."
+          }
+
+          $ffmpegDepsRoot = Get-ChildItem -Path "${{ github.workspace }}\obs-studio\.deps" -Directory -Filter "obs-deps-*" |
+            Where-Object { $_.Name -notmatch "qt6" } |
+            Select-Object -First 1
+          if (-not $ffmpegDepsRoot) {
+            throw "Could not locate non-Qt OBS dependency prefix for FFmpeg."
+          }
+
+          $ffmpegIncludeDir = Join-Path $ffmpegDepsRoot.FullName "include"
+          $ffmpegLibDir = Join-Path $ffmpegDepsRoot.FullName "lib"
+          $plogIncludeDir = (Resolve-Path "${{ github.workspace }}\libdatachannel-src\deps\plog\include").Path
+          $ffmpegAvcodec = Find-FirstMatch $ffmpegLibDir @("avcodec*.lib", "libavcodec*.lib")
+          $ffmpegAvutil = Find-FirstMatch $ffmpegLibDir @("avutil*.lib", "libavutil*.lib")
+          $ffmpegSwscale = Find-FirstMatch $ffmpegLibDir @("swscale*.lib", "libswscale*.lib")
+          $ffmpegSwresample = Find-FirstMatch $ffmpegLibDir @("swresample*.lib", "libswresample*.lib")
+
+          if (-not $ffmpegAvcodec -or -not $ffmpegAvutil -or -not $ffmpegSwscale -or -not $ffmpegSwresample) {
+            throw "Could not resolve FFmpeg import libraries from $ffmpegLibDir"
+          }
+
+          cmake -B build -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_PREFIX_PATH="${{ github.workspace }}\local-libdatachannel;${{ github.workspace }}\obs-sdk;$($ffmpegDepsRoot.FullName)" `
+            -DCMAKE_LIBRARY_PATH="$ffmpegLibDir" `
+            -DCMAKE_INCLUDE_PATH="$ffmpegIncludeDir" `
+            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT\scripts\buildsystems\vcpkg.cmake" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows-static-md `
+            -DLibDataChannel_DIR="${{ github.workspace }}\local-libdatachannel" `
+            -DOBS_SDK_PATH="${{ github.workspace }}\obs-sdk" `
+            -DFFMPEG_INCLUDE_DIR="$ffmpegIncludeDir" `
+            -DFFMPEG_AVCODEC_LIBRARY="$ffmpegAvcodec" `
+            -DFFMPEG_AVUTIL_LIBRARY="$ffmpegAvutil" `
+            -DFFMPEG_SWSCALE_LIBRARY="$ffmpegSwscale" `
+            -DFFMPEG_SWRESAMPLE_LIBRARY="$ffmpegSwresample" `
+            -DBUILD_PLUGIN=ON `
+            -DBUILD_NATIVE_MEDIA_LINKED_GATE=ON `
+            -DBUILD_MODULE_LIFECYCLE_LINKED_GATE=ON `
+            -DLIBDATACHANNEL_PLOG_INCLUDE_DIR="$plogIncludeDir" `
+            $qtArg
+
+      - name: Verify local libdatachannel prefix
+        run: |
+          $cachePath = "build\CMakeCache.txt"
+          if (-not (Test-Path $cachePath)) {
+            throw "Missing CMake cache at $cachePath"
+          }
+
+          $line = Select-String -Path $cachePath -Pattern '^CMAKE_PREFIX_PATH:[^=]*=' | Select-Object -First 1
+          if (-not $line) {
+            throw "CMAKE_PREFIX_PATH was not resolved in CMake cache."
+          }
+
+          $resolvedPrefix = ($line.Line -split '=', 2)[1]
+          $normalizedPrefix = $resolvedPrefix.Replace('\', '/').ToLowerInvariant()
+          Write-Host "Resolved CMAKE_PREFIX_PATH: $resolvedPrefix"
+          if ($normalizedPrefix -notlike "*local-libdatachannel*") {
+            throw "Expected CMAKE_PREFIX_PATH to include local-libdatachannel, got: $resolvedPrefix"
+          }
+
+      - name: Build Plugin
+        run: cmake --build build
+
+      - name: Run release linked gates
+        shell: pwsh
+        timeout-minutes: 20
+        run: |
+          $ffmpegDepsRoot = Get-ChildItem -Path "${{ github.workspace }}\obs-studio\.deps" -Directory -Filter "obs-deps-*" |
+            Where-Object { $_.Name -notmatch "qt6" } |
+            Select-Object -First 1
+          if (-not $ffmpegDepsRoot) {
+            throw "Could not locate non-Qt OBS dependency runtime prefix."
+          }
+          pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File scripts\run-release-linked-gates.ps1 `
+            -BuildDirectory build `
+            -ObsRundir "${{ github.workspace }}\obs-studio\build_x64\rundir\RelWithDebInfo\bin\64bit" `
+            -LibobsRuntimeDirectory "${{ github.workspace }}\obs-studio\build_x64\libobs\RelWithDebInfo" `
+            -PthreadsRuntimeDirectory "${{ github.workspace }}\obs-studio\build_x64\deps\w32-pthreads\RelWithDebInfo" `
+            -ObsDepsBinDirectory "$($ffmpegDepsRoot.FullName)\bin" `
+            -ExpectedFfmpegImports "${{ matrix.ffmpeg_imports }}"
+
+      - name: Prepare Windows signing certificate
+        if: ${{ env.WIN_SIGN_CERT_B64 != '' && env.WIN_CSC_KEY_PASSWORD != '' }}
+        shell: pwsh
+        run: |
+          $certPath = Join-Path $env:RUNNER_TEMP "obs-vdoninja-signing.pfx"
+          [System.IO.File]::WriteAllBytes($certPath, [System.Convert]::FromBase64String($env:WIN_SIGN_CERT_B64))
+          if (-not (Test-Path $certPath)) {
+            throw "Failed to materialize signing certificate."
+          }
+          $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(
+            $certPath,
+            $env:WIN_CSC_KEY_PASSWORD,
+            [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::DefaultKeySet
+          )
+          "WIN_SIGN_CERT_PATH=$certPath" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "WIN_SIGN_CERT_THUMBPRINT=$($cert.Thumbprint)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Package
+        run: |
+          cmake --install build --prefix install
+          Copy-Item LICENSE install\
+          Copy-Item INSTALL.md install\
+          Copy-Item QUICKSTART.md install\
+          Copy-Item README.md install\
+          Copy-Item THIRD_PARTY_LICENSES.md install\
+          Copy-Item RELEASE_COMPLIANCE.md install\
+          $pluginDir = "install\obs-plugins\64bit"
+          New-Item -ItemType Directory -Force -Path $pluginDir | Out-Null
+
+          Copy-Item scripts\install-package-windows.cmd install\install.cmd
+          Copy-Item scripts\install-package-windows.ps1 install\install.ps1
+          Copy-Item scripts\configure-windows-firewall.ps1 install\configure-windows-firewall.ps1
+          Copy-Item scripts\uninstall-package-windows.cmd install\uninstall.cmd
+          Copy-Item scripts\uninstall-package-windows.ps1 install\uninstall.ps1
+
+          if ($env:WIN_SIGN_CERT_PATH -and (Test-Path $env:WIN_SIGN_CERT_PATH)) {
+            $pluginDll = Resolve-Path "install\obs-plugins\64bit\obs-vdoninja.dll"
+            & signtool sign /fd SHA256 /f $env:WIN_SIGN_CERT_PATH /p "$env:WIN_CSC_KEY_PASSWORD" /tr http://timestamp.digicert.com /td SHA256 /v $pluginDll
+            if ($LASTEXITCODE -ne 0) {
+              throw "signtool failed signing plugin DLL."
+            }
+          }
+
+          $packageBase = "${{ env.PLUGIN_NAME }}-windows-x64${{ matrix.asset_suffix }}"
+          7z a "$packageBase.zip" .\install\*
+          powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File scripts\build-installer-windows.ps1 `
+            -SourceDir "install" `
+            -OutputDir "." `
+            -OutputBaseFilename "$packageBase-setup"
+
+      - name: Sign Windows installer
+        if: ${{ env.WIN_SIGN_CERT_B64 != '' && env.WIN_CSC_KEY_PASSWORD != '' }}
+        run: |
+          $installerPath = "${{ env.PLUGIN_NAME }}-windows-x64${{ matrix.asset_suffix }}-setup.exe"
+          if (-not (Test-Path $installerPath)) {
+            throw "Installer not found: $installerPath"
+          }
+          & signtool sign /fd SHA256 /f $env:WIN_SIGN_CERT_PATH /p "$env:WIN_CSC_KEY_PASSWORD" /tr http://timestamp.digicert.com /td SHA256 /v $installerPath
+          if ($LASTEXITCODE -ne 0) {
+            throw "signtool failed signing installer."
+          }
+          & signtool verify /pa /v $installerPath
+          if ($LASTEXITCODE -ne 0) {
+            $sig = Get-AuthenticodeSignature -FilePath $installerPath
+            if (-not $sig.SignerCertificate) {
+              throw "Installer signature verification failed and no signer certificate was found."
+            }
+
+            if ($env:WIN_SIGN_CERT_THUMBPRINT -and ($sig.SignerCertificate.Thumbprint -ne $env:WIN_SIGN_CERT_THUMBPRINT)) {
+              throw "Installer signer thumbprint mismatch. Expected $env:WIN_SIGN_CERT_THUMBPRINT, got $($sig.SignerCertificate.Thumbprint)."
+            }
+
+            $sigStatus = [string]$sig.Status
+            if ($sigStatus -eq "Valid") {
+              Write-Host "signtool verify failed with policy check, but Authenticode reports a valid signature from expected cert."
+              $global:LASTEXITCODE = 0
+            } elseif ($sigStatus -eq "NotTrusted" -or $sigStatus -eq "UnknownError") {
+              Write-Warning "Installer is signed by expected cert, but root trust is unavailable on this runner (self-signed/private CA)."
+              $global:LASTEXITCODE = 0
+            } else {
+              throw "signtool verify failed for installer. Authenticode status: $sigStatus ($($sig.StatusMessage))"
+            }
+          }
+
+      - name: Check packaged module against official OBS runtimes
+        shell: pwsh
+        timeout-minutes: 20
+        run: |
+          $versions = if ("${{ matrix.obs_version }}" -eq "32.2.0") {
+            @("32.2.0", "33.0.0", "33.0.1", "33.0.2", "33.0.3")
+          } else {
+            @("32.0.4", "32.1.2")
+          }
+          foreach ($version in $versions) {
+            $runtime = Join-Path $env:RUNNER_TEMP "obs-runtime-$version"
+            New-Item -ItemType Directory -Force $runtime | Out-Null
+            $archive = Join-Path $runtime "obs.zip"
+            Invoke-WebRequest "https://github.com/obsproject/obs-studio/releases/download/$version/OBS-Studio-$version-Windows-x64.zip" -OutFile $archive
+            Expand-Archive $archive -DestinationPath $runtime
+            python scripts/validate-obs-module.py `
+              install/obs-plugins/64bit/obs-vdoninja.dll install/data/obs-plugins/obs-vdoninja `
+              --obs-library "$runtime/bin/64bit/obs.dll" `
+              --runtime-version $version --build-version "${{ matrix.obs_version }}"
+            if ($LASTEXITCODE -ne 0) { throw "OBS $version module compatibility check failed" }
+            if ((Resolve-Path -LiteralPath $runtime).Path -ne (Join-Path $env:RUNNER_TEMP "obs-runtime-$version")) {
+              throw "Unexpected runtime staging path"
+            }
+            Remove-Item -LiteralPath $runtime -Recurse -Force
+          }
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PLUGIN_NAME }}-windows-x64${{ matrix.asset_suffix }}
+          path: |
+            ${{ env.PLUGIN_NAME }}-windows-x64${{ matrix.asset_suffix }}.zip
+            ${{ env.PLUGIN_NAME }}-windows-x64${{ matrix.asset_suffix }}-setup.exe

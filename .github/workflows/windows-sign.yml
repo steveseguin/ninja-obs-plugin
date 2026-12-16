@@ -19,9 +19,7 @@ concurrency:
 jobs:
   compile:
     if: inputs.verify_run == '' && github.repository == 'steveseguin/ninja-obs-plugin' && github.ref == 'refs/heads/main' && github.actor == 'steveseguin'
-    uses: ./.github/workflows/build.yml
-    with:
-      windows_only: true
+    uses: ./.github/workflows/windows.yml
 
   build:
     needs: compile

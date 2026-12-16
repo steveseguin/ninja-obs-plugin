@@ -885,6 +885,12 @@ Add-PolicyCheck `
     "Keep the Linux Configure Plugin run block unconditional under the Ubuntu default shell or explicit shell: bash; shell: pwsh is incompatible with its export and braced OBS_LIB_DIR Bash syntax."
 
 $windowsJob = Get-YamlJobBlock $buildWorkflowText "build-windows"
+if ([regex]::IsMatch($windowsJob, '(?m)^    uses: \./\.github/workflows/windows\.yml\s*$')) {
+    Add-PolicyCheck "Windows build remains unconditional in the release workflow" `
+        (-not [regex]::IsMatch($windowsJob, '(?im)^    (?:if|continue-on-error):')) `
+        "Release builds must always run the Windows package workflow."
+    $windowsJob = Get-YamlJobBlock (Read-RepositoryText ".github/workflows/windows.yml") "build-windows"
+}
 $windowsSteps = @(Get-YamlSteps $windowsJob)
 $matrixRows = @(Get-WindowsMatrixRows $windowsJob)
 $matrixLabels = @($matrixRows | ForEach-Object { $_['label'] })
