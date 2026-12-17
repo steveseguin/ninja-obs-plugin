@@ -1086,7 +1086,11 @@ void VDONinjaSignaling::wsThreadFunc(uint64_t initialSocketEpoch)
 			wsConfig.certificatePemFile.reset();
 			wsConfig.keyPemFile.reset();
 			wsConfig.keyPemPass.reset();
-			wsConfig.maxMessageSize.reset();
+			// Cap inbound signaling frames at 1 MiB. Signaling payloads are small
+			// JSON (SDP + ICE candidates); without a cap a malicious or compromised
+			// signaling endpoint can stream arbitrarily large frames and exhaust
+			// memory inside the WebSocket stack and message handlers.
+			wsConfig.maxMessageSize = 1 << 20;
 			auto ws = std::make_shared<rtc::WebSocket>(wsConfig);
 			{
 				std::lock_guard<std::mutex> lock(handleMutex_);
