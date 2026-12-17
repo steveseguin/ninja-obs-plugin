@@ -330,6 +330,14 @@ bool encryptAesCbcHex(const std::string &plaintext, const std::string &phrase, s
 bool decryptAesCbcHex(const std::string &cipherHex, const std::string &vectorHex, const std::string &phrase,
                       std::string &plaintext)
 {
+	// Signaling payloads are small JSON; bound hex input so a malicious peer
+	// or server cannot exhaust memory via hexToBytes/out allocation before
+	// decryption ever runs (512 KiB hex = 256 KiB ciphertext, far above any
+	// legitimate SDP or candidate payload).
+	constexpr size_t kMaxCipherHexLength = 512 * 1024;
+	if (cipherHex.size() > kMaxCipherHexLength) {
+		return false;
+	}
 #if VDONINJA_HAS_OPENSSL
 	if (phrase.empty()) {
 		return false;
